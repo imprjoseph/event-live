@@ -1,0 +1,376 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Scene } from "@/db/schema";
+import type { RealtimeMessage, WallParticipant } from "@/lib/realtime-types";
+import type { ScreenSnapshot } from "@/server/screen";
+import { avatarBg } from "@/lib/avatars";
+import { LogoMark, MODE_EMOJI, MODE_LABEL, cx } from "@/components/ui";
+
+const W = 1920;
+const H = 1080;
+const WALL_MAX = 60;
+
+type Props = { code: string; token: string; initial: ScreenSnapshot; joinUrl: string; qr: string };
+
+export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) {
+  const [snap, setSnap] = useState(initial);
+  const [conn, setConn] = useState<"live" | "reconnecting">("live");
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const [toast, setToast] = useState<WallParticipant | null>(null);
+
+  const refresh = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/screen/${code}/snapshot?t=${encodeURIComponent(token)}`, { cache: "no-store" });
+      const j = await r.json();
+      if (j.ok) setSnap(j.data);
+    } catch {}
+  }, [code, token]);
+
+  /* SSE 即時事件；斷線自動重連並補抓 snapshot。SSE 失敗時每 5 秒輪詢備援。 */
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let first = true;
+    // 新簽到提示佇列：一次顯示一位，湧入時加速、最多排 6 位
+    const queue: WallParticipant[] = [];
+    let busy = false;
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    const nextToast = () => {
+      const p = queue.shift();
+      if (!p) {
+        busy = false;
+        setToast(null);
+        return;
+      }
+      busy = true;
+      setToast(p);
+      toastTimer = setTimeout(nextToast, queue.length > 3 ? 900 : 2200);
+    };
+    const connect = () => {
+      es = new EventSource(`/api/screen/${code}/stream?t=${encodeURIComponent(token)}`);
+      es.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data) as RealtimeMessage;
+        switch (msg.type) {
+          case "hello":
+            setConn("live");
+            clearInterval(poll);
+            poll = undefined;
+            if (!first) refresh();
+            first = false;
+            break;
+          case "checkin.created": {
+            const p = msg.payload.participant;
+            setSnap((s) =>
+              s.wall.some((w) => w.id === p.id)
+                ? s
+                : { ...s, count: Math.max(s.count, msg.payload.count), wall: [p, ...s.wall].slice(0, WALL_MAX) },
+            );
+            setFresh((f) => new Set(f).add(p.id));
+            setTimeout(() => setFresh((f) => {
+              const n = new Set(f);
+              n.delete(p.id);
+              return n;
+            }), 2500);
+            if (queue.length < 6) queue.push(p);
+            if (!busy) nextToast();
+            break;
+          }
+          case "scene.changed":
+            setSnap((s) => ({ ...s, scene: msg.payload.scene, version: msg.v || s.version }));
+            break;
+          case "event.updated":
+            refresh();
+            break;
+        }
+      };
+      es.onerror = () => {
+        setConn("reconnecting");
+        poll ??= setInterval(refresh, 5000);
+      };
+    };
+    connect();
+    return () => {
+      es?.close();
+      clearInterval(poll);
+      clearTimeout(toastTimer);
+    };
+  }, [code, token, refresh]);
+
+  return (
+    <Stage theme={snap.event.themeColor}>
+      <TopBar snap={snap} conn={conn} />
+      <SceneView scene={snap.scene} snap={snap} fresh={fresh} joinUrl={joinUrl} qr={qr} />
+      {toast && <JoinToast key={toast.id} p={toast} />}
+    </Stage>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 16:9 舞台：固定 1920×1080 版面，依視窗等比縮放                         */
+/* ------------------------------------------------------------------ */
+
+function Stage({ theme, children }: { theme: string; children: React.ReactNode }) {
+  const [fit, setFit] = useState({ scale: 0, left: 0, top: 0 });
+  const [showFs, setShowFs] = useState(true);
+  useEffect(() => {
+    const onResize = () => {
+      const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+      setFit({ scale, left: (window.innerWidth - W * scale) / 2, top: (window.innerHeight - H * scale) / 2 });
+    };
+    onResize();
+    window.addEventListener("resize", onResize);
+    let t = setTimeout(() => setShowFs(false), 4000);
+    const move = () => {
+      setShowFs(true);
+      clearTimeout(t);
+      t = setTimeout(() => setShowFs(false), 2500);
+    };
+    window.addEventListener("mousemove", move);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("mousemove", move);
+      clearTimeout(t);
+    };
+  }, []);
+
+  const toggleFs = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+  };
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-[#1c1530]" style={{ cursor: showFs ? "default" : "none" }}>
+      <div
+        className="absolute overflow-hidden text-white"
+        style={{
+          width: W,
+          height: H,
+          left: fit.left,
+          top: fit.top,
+          transformOrigin: "0 0",
+          transform: `scale(${fit.scale})`,
+          opacity: fit.scale ? 1 : 0,
+          background: `radial-gradient(1200px 700px at 15% 10%, ${theme}55, transparent 60%), radial-gradient(900px 600px at 95% 100%, #4d8dff44, transparent 60%), #2b2140`,
+          ["--theme" as string]: theme,
+        }}
+      >
+        <StageDeco />
+        {children}
+      </div>
+      <button
+        onClick={toggleFs}
+        className={cx(
+          "btn fixed bottom-5 right-5 bg-white !min-h-11 !text-base text-ink transition-opacity",
+          showFs ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+      >
+        ⛶ 全螢幕
+      </button>
+    </div>
+  );
+}
+
+function StageDeco() {
+  const dots = [
+    { x: 80, y: 980, s: 28, c: "#ffc93c", d: 0 },
+    { x: 1840, y: 160, s: 22, c: "#1fbf9a", d: 1 },
+    { x: 960, y: 1030, s: 18, c: "#ff5a7a", d: 2 },
+    { x: 1700, y: 1000, s: 26, c: "#8b5cf6", d: 0.5 },
+    { x: 40, y: 260, s: 20, c: "#4d8dff", d: 1.5 },
+  ];
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "radial-gradient(#fff 2px, transparent 2px)", backgroundSize: "36px 36px" }} />
+      {dots.map((d, i) => (
+        <span
+          key={i}
+          className="absolute animate-float rounded-full border-[3px] border-[#1c1530]"
+          style={{ left: d.x, top: d.y, width: d.s, height: d.s, background: d.c, animationDelay: `${d.d}s` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function TopBar({ snap, conn }: { snap: ScreenSnapshot; conn: "live" | "reconnecting" }) {
+  return (
+    <header className="absolute inset-x-0 top-0 flex h-[110px] items-center justify-between px-16">
+      <div className="flex items-center gap-5">
+        {snap.event.logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={snap.event.logoUrl} alt="" className="h-14 w-auto rounded-xl bg-white p-1.5" />
+        ) : (
+          <LogoMark size={56} />
+        )}
+        <div>
+          <p className="text-[34px] font-black leading-tight">{snap.event.name}</p>
+          <p className="text-xl font-bold text-white/60">
+            {MODE_EMOJI[snap.event.mode]} {MODE_LABEL[snap.event.mode]}
+            {snap.event.venue && ` · ${snap.event.venue}`}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 rounded-full bg-white/10 px-5 py-2 text-xl font-bold">
+        <span className={cx("h-3.5 w-3.5 rounded-full", conn === "live" ? "bg-mint" : "animate-pulse bg-yellow")} />
+        {conn === "live" ? "LIVE" : "重新連線中"}
+      </div>
+    </header>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 場景                                                                 */
+/* ------------------------------------------------------------------ */
+
+function SceneView(props: { scene: Scene; snap: ScreenSnapshot; fresh: Set<string>; joinUrl: string; qr: string }) {
+  switch (props.scene.type) {
+    case "checkin":
+      return <CheckinWall {...props} />;
+    case "idle":
+      return <IdleScene {...props} />;
+    default:
+      return <ComingSoon label={props.scene.type} />;
+  }
+}
+
+function JoinPanel({ joinUrl, qr, size = 360 }: { joinUrl: string; qr: string; size?: number }) {
+  return (
+    <div className="flex flex-col items-center">
+      <div className="rounded-[36px] border-[5px] border-[#1c1530] bg-white p-5 shadow-[0_10px_0_#1c1530]">
+        <div style={{ width: size, height: size }} className="[&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+      </div>
+      <p className="mt-6 text-[30px] font-black">📱 掃碼立即加入</p>
+      <p className="mt-1 font-display text-xl text-white/60">{joinUrl.replace(/^https?:\/\//, "")}</p>
+    </div>
+  );
+}
+
+function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh: Set<string>; joinUrl: string; qr: string }) {
+  const ticker = snap.wall.slice(0, 14);
+  return (
+    <>
+      <section className="absolute left-16 top-[150px] flex w-[520px] flex-col items-center">
+        <div className="w-full rounded-[36px] border-[5px] border-[#1c1530] bg-yellow px-8 py-6 text-center text-ink shadow-[0_10px_0_#1c1530]">
+          <p className="text-[28px] font-black">已簽到人數</p>
+          <p className="font-display text-[150px] font-bold leading-none tracking-tight">
+            <CountUp value={snap.count} />
+          </p>
+        </div>
+        <div className="mt-10">
+          <JoinPanel joinUrl={joinUrl} qr={qr} size={300} />
+        </div>
+      </section>
+
+      <section className="absolute left-[640px] right-16 top-[150px] h-[770px] overflow-hidden rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-8">
+        <h2 className="mb-6 text-[32px] font-black">
+          🎉 歡迎大家！<span className="ml-3 text-2xl font-bold text-white/60">頭像牆即時更新中</span>
+        </h2>
+        {snap.wall.length === 0 ? (
+          <div className="grid h-[560px] place-items-center text-center">
+            <div>
+              <p className="animate-wiggle text-[120px]">👋</p>
+              <p className="mt-4 text-4xl font-black">搶當第一位簽到的人！</p>
+            </div>
+          </div>
+        ) : (
+          <ul className="grid grid-cols-10 gap-x-4 gap-y-5">
+            {snap.wall.map((p) => (
+              <li key={p.id} className={cx("flex flex-col items-center", fresh.has(p.id) && "animate-pop")}>
+                <span
+                  className={cx(
+                    "grid h-[86px] w-[86px] place-items-center rounded-full border-[4px] text-[46px]",
+                    fresh.has(p.id) ? "border-yellow shadow-[0_0_0_6px_rgb(255_201_60_/_0.35)]" : "border-[#1c1530]",
+                  )}
+                  style={{ background: avatarBg(p.avatar) }}
+                >
+                  {p.avatar}
+                </span>
+                <span className="mt-2 max-w-[110px] truncate text-lg font-bold">{p.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <footer className="absolute inset-x-0 bottom-0 h-[110px] overflow-hidden border-t-[5px] border-[#1c1530] bg-pink">
+        {ticker.length > 0 && (
+          <div className="flex h-full w-max items-center whitespace-nowrap" style={{ animation: `marquee ${Math.max(20, ticker.length * 4)}s linear infinite` }}>
+            {[0, 1].map((k) => (
+              <div key={k} className="flex items-center" aria-hidden={k === 1}>
+                {ticker.map((p) => (
+                  <span key={p.id} className="mx-10 text-[30px] font-black">
+                    {p.avatar} 歡迎 {p.name} 加入！
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
+      </footer>
+    </>
+  );
+}
+
+function IdleScene({ snap, joinUrl, qr }: { snap: ScreenSnapshot; joinUrl: string; qr: string }) {
+  return (
+    <section className="absolute inset-x-16 bottom-16 top-[150px] flex items-center justify-between gap-16">
+      <div className="max-w-[1100px]">
+        <p className="inline-block rotate-[-2deg] rounded-full border-[4px] border-[#1c1530] bg-yellow px-6 py-2 text-[30px] font-black text-ink">
+          活動即將開始 ✨
+        </p>
+        <h1 className="mt-8 text-[96px] font-black leading-[1.1] [text-wrap:balance] [text-shadow:0_8px_0_#1c1530]">{snap.event.name}</h1>
+        {snap.event.tagline && <p className="mt-6 text-[40px] font-bold text-white/80">{snap.event.tagline}</p>}
+        <p className="mt-10 text-[32px] font-bold">
+          已有 <span className="font-display text-yellow">{snap.count}</span> 人完成簽到
+        </p>
+      </div>
+      <JoinPanel joinUrl={joinUrl} qr={qr} />
+    </section>
+  );
+}
+
+function ComingSoon({ label }: { label: string }) {
+  return (
+    <section className="absolute inset-0 grid place-items-center">
+      <div className="text-center">
+        <p className="text-[120px]">🚧</p>
+        <p className="mt-4 text-5xl font-black">「{label}」畫面開發中</p>
+      </div>
+    </section>
+  );
+}
+
+function JoinToast({ p }: { p: WallParticipant }) {
+  return (
+    <div className="absolute bottom-[150px] left-[700px] flex animate-rise items-center gap-5 rounded-full border-[5px] border-[#1c1530] bg-white py-3 pl-3 pr-10 text-ink shadow-[0_8px_0_#1c1530]">
+      <span className="grid h-20 w-20 place-items-center rounded-full border-[4px] border-[#1c1530] text-5xl" style={{ background: avatarBg(p.avatar) }}>
+        {p.avatar}
+      </span>
+      <span className="text-[34px] font-black">
+        {p.name} <span className="text-pink">加入了！</span>
+      </span>
+    </div>
+  );
+}
+
+function CountUp({ value }: { value: number }) {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = performance.now();
+    const a = from.current;
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - start) / 700);
+      const eased = 1 - Math.pow(1 - k, 3);
+      const v = Math.round(a + (value - a) * eased);
+      setShown(v);
+      if (k < 1) raf = requestAnimationFrame(step);
+      else from.current = value;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{shown.toLocaleString("zh-TW")}</>;
+}

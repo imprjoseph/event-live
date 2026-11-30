@@ -1,69 +1,59 @@
-import Image from "next/image";
+import Link from "next/link";
+import { Brand, Confetti } from "@/components/ui";
+
+const FEATURES = [
+  { emoji: "📸", title: "掃碼簽到", desc: "免下載 App，30 秒完成", bg: "bg-pink-soft" },
+  { emoji: "🗳️", title: "即時投票", desc: "結果秒上大螢幕", bg: "bg-sky-soft" },
+  { emoji: "🧠", title: "搶答問答", desc: "倒數計時、積分排行", bg: "bg-grape-soft" },
+  { emoji: "🎟️", title: "電子集章", desc: "園遊會闖關好幫手", bg: "bg-mint-soft" },
+  { emoji: "🎁", title: "公正抽獎", desc: "伺服器抽獎、全程稽核", bg: "bg-yellow-soft" },
+  { emoji: "📺", title: "大螢幕", desc: "16:9 舞台級動畫", bg: "bg-white" },
+];
 
 export default function Home() {
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <main className="bg-dots relative min-h-dvh overflow-hidden">
+      <Confetti dense />
+      <div className="relative mx-auto max-w-5xl px-4 py-8">
+        <header className="flex items-center justify-between">
+          <Brand />
+          <Link href="/admin/login" className="btn bg-white !min-h-10 !px-4 !text-sm">
+            主辦方登入
+          </Link>
+        </header>
+
+        <section className="mt-14 text-center animate-rise">
+          <p className="inline-block -rotate-2 rounded-full border-[2.5px] border-ink bg-yellow px-4 py-1 font-black">
+            尾牙・春酒・園遊會・論壇 都適用
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+          <h1 className="mt-6 text-4xl font-black leading-tight sm:text-6xl">
+            掃一下，<span className="highlight">全場嗨起來</span>
+          </h1>
+          <p className="mx-auto mt-5 max-w-xl text-lg font-semibold text-ink-soft">
+            參與者用手機掃 QR Code 就能簽到、投票、搶答、集章、抽獎；主持人一鍵控場，大螢幕即時同步。
+          </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <Link href="/e/demo" className="btn bg-pink !min-h-14 !px-8 text-white">
+              📱 體驗示範活動
+            </Link>
+            <Link href="/admin" className="btn bg-white !min-h-14 !px-8">
+              🎛️ 進入後台
+            </Link>
+          </div>
+        </section>
+
+        <section className="mt-16 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          {FEATURES.map((f, i) => (
+            <div key={f.title} className={`sticker p-5 animate-rise ${f.bg}`} style={{ animationDelay: `${0.06 * i}s` }}>
+              <span className="text-4xl" aria-hidden>
+                {f.emoji}
+              </span>
+              <h2 className="mt-3 text-lg font-black">{f.title}</h2>
+              <p className="text-sm font-semibold text-ink-soft">{f.desc}</p>
+            </div>
+          ))}
+        </section>
+      </div>
+    </main>
   );
 }

@@ -1,0 +1,105 @@
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { and, count, eq, lt } from "drizzle-orm";
+import { getDb } from "@/db";
+import { participants } from "@/db/schema";
+import { Avatar, Badge, Brand, Confetti } from "@/components/ui";
+import { avatarBg } from "@/lib/avatars";
+import { getMe } from "@/lib/participant";
+import { getEventByCode, getState } from "@/server/events";
+import LiveBanner from "./live-banner";
+
+export const metadata: Metadata = { title: "活動首頁" };
+
+const TILES = [
+  { key: "poll", emoji: "🗳️", title: "即時投票", desc: "選出你心中的第一名", bg: "bg-sky-soft" },
+  { key: "quiz", emoji: "🧠", title: "搶答問答", desc: "答對又快分數最高", bg: "bg-grape-soft" },
+  { key: "stamps", emoji: "🎟️", title: "電子集章", desc: "逛攤位收集印章", bg: "bg-mint-soft" },
+  { key: "prizes", emoji: "🎁", title: "抽獎查詢", desc: "看看有沒有中大獎", bg: "bg-yellow-soft" },
+] as const;
+
+export default async function HomePage({ params, searchParams }: PageProps<"/e/[code]/home">) {
+  const { code } = await params;
+  const sp = await searchParams;
+  const event = await getEventByCode(code);
+  if (!event) notFound();
+  const me = await getMe(event.id);
+  if (!me) redirect(`/e/${event.code}`);
+
+  const db = await getDb();
+  const [rank, state] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(participants)
+      .where(and(eq(participants.eventId, event.id), lt(participants.checkedInAt, me.checkedInAt)))
+      .then((r) => (r[0]?.n ?? 0) + 1),
+    getState(event.id),
+  ]);
+
+  const welcome = sp.welcome === "1" ? "new" : sp.welcome === "back" ? "back" : null;
+
+  return (
+    <main className="bg-dots relative min-h-dvh overflow-hidden">
+      <Confetti />
+      <div className="relative mx-auto flex max-w-md flex-col gap-5 px-4 pb-12 pt-6">
+        <header className="flex items-center justify-between">
+          <Brand />
+          <span className="max-w-[55%] truncate text-sm font-bold text-ink-soft">{event.name}</span>
+        </header>
+
+        <section className="sticker relative overflow-hidden p-5 animate-rise">
+          <div className="flex items-center gap-4">
+            <Avatar emoji={me.avatar} bg={avatarBg(me.avatar)} size={72} className="animate-pop" />
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink-soft">
+                {welcome === "back" ? "歡迎回來！" : welcome === "new" ? "簽到成功！" : "嗨！"}
+              </p>
+              <h1 className="truncate text-2xl font-black">{me.displayName}</h1>
+              <div className="mt-1 flex flex-wrap gap-2">
+                <Badge tone="mint">✓ 已簽到</Badge>
+                <Badge tone="yellow">
+                  第 <span className="font-display">{rank}</span> 位
+                </Badge>
+              </div>
+            </div>
+          </div>
+          {welcome === "new" && (
+            <p className="mt-4 rounded-2xl bg-yellow-soft px-4 py-3 text-[15px] font-bold">
+              🎉 抬頭看看大螢幕，你的頭像已經上牆囉！
+            </p>
+          )}
+        </section>
+
+        <LiveBanner code={event.code} initialScene={state.scene} initialVersion={state.version} />
+
+        <section aria-labelledby="games" className="space-y-3">
+          <h2 id="games" className="px-1 text-lg font-black">
+            活動<span className="highlight">任務</span>
+          </h2>
+          <div className="grid grid-cols-2 gap-3">
+            {TILES.map((t, i) => (
+              <div
+                key={t.key}
+                className={`sticker relative flex min-h-36 flex-col justify-between p-4 animate-rise ${t.bg}`}
+                style={{ animationDelay: `${0.05 * i}s` }}
+              >
+                <span className="text-4xl" aria-hidden>
+                  {t.emoji}
+                </span>
+                <div>
+                  <h3 className="text-lg font-black">{t.title}</h3>
+                  <p className="text-sm font-semibold text-ink-soft">{t.desc}</p>
+                </div>
+                <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-white px-2 text-xs font-bold">
+                  即將開放
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <p className="text-center text-xs text-ink-soft">保持此頁面開啟，主持人開放活動時會自動通知你 ✨</p>
+      </div>
+    </main>
+  );
+}

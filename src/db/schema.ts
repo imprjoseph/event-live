@@ -1,0 +1,408 @@
+import {
+  pgTable,
+  uuid,
+  text,
+  timestamp,
+  integer,
+  boolean,
+  jsonb,
+  primaryKey,
+  uniqueIndex,
+  index,
+} from "drizzle-orm/pg-core";
+
+/* ------------------------------------------------------------------ */
+/* 型別                                                                */
+/* ------------------------------------------------------------------ */
+
+export type EventMode = "gala" | "forum" | "fair";
+export type MemberRole = "owner" | "admin" | "host" | "staff";
+
+/** 簽到欄位設定。identity=true 的欄位組合用於防止重複簽到 */
+export type CheckinField = {
+  key: string;
+  label: string;
+  type: "text" | "email" | "tel";
+  required: boolean;
+  identity?: boolean;
+  placeholder?: string;
+};
+
+/** 大螢幕／手機目前場景 */
+export type Scene =
+  | { type: "idle" }
+  | { type: "checkin" }
+  | { type: "poll"; pollId: string }
+  | { type: "quiz"; questionId: string }
+  | { type: "leaderboard" }
+  | { type: "stamps" }
+  | { type: "draw"; prizeId: string };
+
+/* ------------------------------------------------------------------ */
+/* 後台帳號                                                            */
+/* ------------------------------------------------------------------ */
+
+export const adminUsers = pgTable("admin_users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  email: text("email").notNull().unique(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const adminSessions = pgTable(
+  "admin_sessions",
+  {
+    /** sha256(token)，原始 token 只存在 httpOnly cookie */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_sessions_user_idx").on(t.userId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* 活動                                                                */
+/* ------------------------------------------------------------------ */
+
+export const events = pgTable("events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** 短代碼，出現在網址 /e/{code} */
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  tagline: text("tagline").notNull().default(""),
+  mode: text("mode").$type<EventMode>().notNull().default("gala"),
+  venue: text("venue").notNull().default(""),
+  startsAt: timestamp("starts_at", { withTimezone: true }),
+  endsAt: timestamp("ends_at", { withTimezone: true }),
+  themeColor: text("theme_color").notNull().default("#ff5a7a"),
+  logoUrl: text("logo_url"),
+  coverUrl: text("cover_url"),
+  /** 進入密碼（bcrypt），null 代表公開 */
+  accessPasswordHash: text("access_password_hash"),
+  checkinFields: jsonb("checkin_fields").$type<CheckinField[]>().notNull(),
+  requireRoster: boolean("require_roster").notNull().default(false),
+  /** 集滿幾章取得抽獎資格 */
+  stampGoal: integer("stamp_goal").notNull().default(3),
+  /** 大螢幕唯讀 token */
+  screenToken: text("screen_token").notNull(),
+  status: text("status").$type<"draft" | "live" | "ended">().notNull().default("live"),
+  createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const eventMembers = pgTable(
+  "event_members",
+  {
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => adminUsers.id, { onDelete: "cascade" }),
+    role: text("role").$type<MemberRole>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);
+
+export const eventState = pgTable("event_state", {
+  eventId: uuid("event_id")
+    .primaryKey()
+    .references(() => events.id, { onDelete: "cascade" }),
+  scene: jsonb("scene").$type<Scene>().notNull(),
+  /** 任何會影響手機／大螢幕的變動都 +1，前端用來判斷是否需要重抓 */
+  version: integer("version").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/* ------------------------------------------------------------------ */
+/* 參與者                                                              */
+/* ------------------------------------------------------------------ */
+
+export const teams = pgTable("teams", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("#4d8dff"),
+});
+
+export const roster = pgTable(
+  "roster",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    identityHash: text("identity_hash").notNull(),
+    displayName: text("display_name").notNull(),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+  },
+  (t) => [uniqueIndex("roster_event_identity_uq").on(t.eventId, t.identityHash)],
+);
+
+export const participants = pgTable(
+  "participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** HMAC(identity fields)，用於防重複簽到；不可逆 */
+    identityHash: text("identity_hash").notNull(),
+    displayName: text("display_name").notNull(),
+    avatar: text("avatar").notNull(),
+    /** 其餘簽到欄位（僅後台可見） */
+    fields: jsonb("fields").$type<Record<string, string>>().notNull().default({}),
+    /** token = id + HMAC(id:version)；version +1 即可讓所有裝置登出 */
+    tokenVersion: integer("token_version").notNull().default(1),
+    teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
+    checkedInAt: timestamp("checked_in_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("participants_event_identity_uq").on(t.eventId, t.identityHash),
+    index("participants_event_checkin_idx").on(t.eventId, t.checkedInAt),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* 投票                                                                */
+/* ------------------------------------------------------------------ */
+
+export const polls = pgTable("polls", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  kind: text("kind").$type<"single" | "multi" | "rating">().notNull().default("single"),
+  maxChoices: integer("max_choices").notNull().default(1),
+  allowChange: boolean("allow_change").notNull().default(false),
+  status: text("status").$type<"draft" | "open" | "closed">().notNull().default("draft"),
+  resultMode: text("result_mode").$type<"live" | "after_close" | "hidden">().notNull().default("live"),
+  chart: text("chart").$type<"bar" | "pie" | "percent">().notNull().default("bar"),
+  closesAt: timestamp("closes_at", { withTimezone: true }),
+  sort: integer("sort").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const pollOptions = pgTable("poll_options", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  pollId: uuid("poll_id")
+    .notNull()
+    .references(() => polls.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  emoji: text("emoji"),
+  sort: integer("sort").notNull().default(0),
+});
+
+export const pollVotes = pgTable(
+  "poll_votes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pollId: uuid("poll_id")
+      .notNull()
+      .references(() => polls.id, { onDelete: "cascade" }),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    optionIds: jsonb("option_ids").$type<string[]>().notNull().default([]),
+    rating: integer("rating"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("poll_votes_one_per_person_uq").on(t.pollId, t.participantId)],
+);
+
+/* ------------------------------------------------------------------ */
+/* 問答                                                                */
+/* ------------------------------------------------------------------ */
+
+export type QuizOption = { id: string; label: string };
+
+export const quizQuestions = pgTable("quiz_questions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  prompt: text("prompt").notNull(),
+  kind: text("kind").$type<"single" | "multi" | "truefalse">().notNull().default("single"),
+  options: jsonb("options").$type<QuizOption[]>().notNull(),
+  correct: jsonb("correct").$type<string[]>().notNull(),
+  timeLimitSec: integer("time_limit_sec").notNull().default(20),
+  points: integer("points").notNull().default(100),
+  speedBonus: boolean("speed_bonus").notNull().default(true),
+  status: text("status").$type<"draft" | "open" | "closed" | "revealed">().notNull().default("draft"),
+  openedAt: timestamp("opened_at", { withTimezone: true }),
+  closesAt: timestamp("closes_at", { withTimezone: true }),
+  sort: integer("sort").notNull().default(0),
+});
+
+export const quizAnswers = pgTable(
+  "quiz_answers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => quizQuestions.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    choice: jsonb("choice").$type<string[]>().notNull(),
+    isCorrect: boolean("is_correct").notNull(),
+    score: integer("score").notNull().default(0),
+    /** 以伺服器時間計算 */
+    elapsedMs: integer("elapsed_ms").notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("quiz_answers_one_per_person_uq").on(t.questionId, t.participantId),
+    index("quiz_answers_event_idx").on(t.eventId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* 攤位與集章                                                          */
+/* ------------------------------------------------------------------ */
+
+export const booths = pgTable(
+  "booths",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description").notNull().default(""),
+    emoji: text("emoji").notNull().default("🎪"),
+    /** QR Code 上的公開代碼（不含個資） */
+    publicCode: text("public_code").notNull(),
+    /** self=掃碼即得、code=需輸入驗證碼、staff=僅工作人員核發 */
+    verifyMode: text("verify_mode").$type<"self" | "code" | "staff">().notNull().default("code"),
+    verifyCode: text("verify_code").notNull(),
+    /** 工作人員連結 = id + HMAC(id:version)；version +1 即可作廢舊連結 */
+    staffKeyVersion: integer("staff_key_version").notNull().default(1),
+    sort: integer("sort").notNull().default(0),
+  },
+  (t) => [uniqueIndex("booths_public_code_uq").on(t.publicCode)],
+);
+
+export const stamps = pgTable(
+  "stamps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    boothId: uuid("booth_id")
+      .notNull()
+      .references(() => booths.id, { onDelete: "cascade" }),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    method: text("method").$type<"self" | "code" | "staff">().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("stamps_one_per_booth_uq").on(t.boothId, t.participantId),
+    index("stamps_event_idx").on(t.eventId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* 抽獎                                                                */
+/* ------------------------------------------------------------------ */
+
+export const prizes = pgTable("prizes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  emoji: text("emoji").notNull().default("🎁"),
+  quantity: integer("quantity").notNull().default(1),
+  /** all=所有簽到者、stamps=集章達標者 */
+  pool: text("pool").$type<"all" | "stamps">().notNull().default("all"),
+  allowRepeatWinner: boolean("allow_repeat_winner").notNull().default(false),
+  sort: integer("sort").notNull().default(0),
+});
+
+export const draws = pgTable("draws", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  eventId: uuid("event_id")
+    .notNull()
+    .references(() => events.id, { onDelete: "cascade" }),
+  prizeId: uuid("prize_id")
+    .notNull()
+    .references(() => prizes.id, { onDelete: "cascade" }),
+  operatorId: uuid("operator_id").references(() => adminUsers.id, { onDelete: "set null" }),
+  operatorName: text("operator_name").notNull(),
+  poolSize: integer("pool_size").notNull(),
+  /** sha256(排序後的資格者 id 清單)，供稽核 */
+  poolHash: text("pool_hash").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const drawResults = pgTable(
+  "draw_results",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    drawId: uuid("draw_id")
+      .notNull()
+      .references(() => draws.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    prizeId: uuid("prize_id")
+      .notNull()
+      .references(() => prizes.id, { onDelete: "cascade" }),
+    participantId: uuid("participant_id")
+      .notNull()
+      .references(() => participants.id, { onDelete: "cascade" }),
+    status: text("status").$type<"won" | "backup" | "revoked">().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: text("revoked_by"),
+    revokeReason: text("revoke_reason"),
+  },
+  (t) => [
+    index("draw_results_event_idx").on(t.eventId),
+    index("draw_results_prize_idx").on(t.prizeId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
+/* 稽核與限流                                                          */
+/* ------------------------------------------------------------------ */
+
+export const auditLogs = pgTable(
+  "audit_logs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    actorType: text("actor_type").$type<"admin" | "participant" | "staff" | "system">().notNull(),
+    actorId: text("actor_id"),
+    actorName: text("actor_name"),
+    action: text("action").notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull().default({}),
+    ip: text("ip"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("audit_logs_event_idx").on(t.eventId, t.createdAt)],
+);
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+});
