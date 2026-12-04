@@ -6,6 +6,7 @@ import type { RealtimeMessage, WallParticipant } from "@/lib/realtime-types";
 import type { ScreenSnapshot } from "@/server/screen";
 import { avatarBg } from "@/lib/avatars";
 import { LogoMark, MODE_EMOJI, MODE_LABEL, cx } from "@/components/ui";
+import DrawScene, { type DrawPlay } from "./draw-scene";
 
 const W = 1920;
 const H = 1080;
@@ -18,13 +19,17 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
   const [conn, setConn] = useState<"live" | "reconnecting">("live");
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [toast, setToast] = useState<WallParticipant | null>(null);
+  const [bumped, setBumped] = useState<string | null>(null);
+  const [play, setPlay] = useState<DrawPlay>(null);
 
   const refresh = useCallback(async () => {
     try {
       const r = await fetch(`/api/screen/${code}/snapshot?t=${encodeURIComponent(token)}`, { cache: "no-store" });
       const j = await r.json();
       if (j.ok) setSnap(j.data);
-    } catch {}
+    } catch {
+      // 網路暫時中斷：保留目前畫面，稍後由 SSE 重連或輪詢補上
+    }
   }, [code, token]);
 
   /* SSE 即時事件；斷線自動重連並補抓 snapshot。SSE 失敗時每 5 秒輪詢備援。 */
@@ -36,6 +41,7 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
     const queue: WallParticipant[] = [];
     let busy = false;
     let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    let bumpTimer: ReturnType<typeof setTimeout> | undefined;
     const nextToast = () => {
       const p = queue.shift();
       if (!p) {
@@ -78,10 +84,43 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
           }
           case "scene.changed":
             setSnap((s) => ({ ...s, scene: msg.payload.scene, version: msg.v || s.version }));
+            // 抽獎畫面需要獎項資料，切換時重抓快照
+            if (msg.payload.scene.type === "draw") refresh();
+            break;
+          case "draw.result": {
+            const drawId = msg.payload.drawId;
+            // 先取得得主資料，再開始播放動畫，確保動畫結束時名單已就緒
+            refresh().then(() => setPlay({ drawId }));
+            break;
+          }
+          case "draw.revoked":
+            refresh();
             break;
           case "event.updated":
             refresh();
             break;
+          case "stamp.awarded": {
+            const { boothId, completed } = msg.payload;
+            setSnap((s) =>
+              s.booths
+                ? {
+                    ...s,
+                    booths: {
+                      ...s.booths,
+                      totalStamps: s.booths.totalStamps + 1,
+                      completed: s.booths.completed + (completed ? 1 : 0),
+                      booths: s.booths.booths
+                        .map((b) => (b.id === boothId ? { ...b, visits: b.visits + 1 } : b))
+                        .sort((a, b) => b.visits - a.visits || a.name.localeCompare(b.name, "zh-Hant")),
+                    },
+                  }
+                : s,
+            );
+            setBumped(boothId);
+            clearTimeout(bumpTimer);
+            bumpTimer = setTimeout(() => setBumped(null), 1600);
+            break;
+          }
         }
       };
       es.onerror = () => {
@@ -94,13 +133,14 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
       es?.close();
       clearInterval(poll);
       clearTimeout(toastTimer);
+      clearTimeout(bumpTimer);
     };
   }, [code, token, refresh]);
 
   return (
     <Stage theme={snap.event.themeColor}>
       <TopBar snap={snap} conn={conn} />
-      <SceneView scene={snap.scene} snap={snap} fresh={fresh} joinUrl={joinUrl} qr={qr} />
+      <SceneView scene={snap.scene} snap={snap} fresh={fresh} joinUrl={joinUrl} qr={qr} bumped={bumped} play={play} />
       {toast && <JoinToast key={toast.id} p={toast} />}
     </Stage>
   );
@@ -223,8 +263,24 @@ function TopBar({ snap, conn }: { snap: ScreenSnapshot; conn: "live" | "reconnec
 /* 場景                                                                 */
 /* ------------------------------------------------------------------ */
 
-function SceneView(props: { scene: Scene; snap: ScreenSnapshot; fresh: Set<string>; joinUrl: string; qr: string }) {
+function SceneView(props: {
+  scene: Scene;
+  snap: ScreenSnapshot;
+  fresh: Set<string>;
+  joinUrl: string;
+  qr: string;
+  bumped: string | null;
+  play: DrawPlay;
+}) {
   switch (props.scene.type) {
+    case "draw":
+      return props.snap.draw && props.snap.draw.prize.id === props.scene.prizeId ? (
+        <DrawScene key={props.scene.prizeId} data={props.snap.draw} play={props.play} />
+      ) : (
+        <Loading />
+      );
+    case "stamps":
+      return props.snap.booths ? <BoothRanking stats={props.snap.booths} bumped={props.bumped} /> : <ComingSoon label="攤位集章未開放" />;
     case "checkin":
       return <CheckinWall {...props} />;
     case "idle":
@@ -326,6 +382,80 @@ function IdleScene({ snap, joinUrl, qr }: { snap: ScreenSnapshot; joinUrl: strin
         </p>
       </div>
       <JoinPanel joinUrl={joinUrl} qr={qr} />
+    </section>
+  );
+}
+
+const BAR = ["#ff5a7a", "#ffc93c", "#1fbf9a", "#4d8dff", "#8b5cf6", "#ff8f5a"];
+const MEDAL = ["🥇", "🥈", "🥉"];
+
+function BoothRanking({ stats, bumped }: { stats: NonNullable<ScreenSnapshot["booths"]>; bumped: string | null }) {
+  const top = stats.booths.slice(0, 8);
+  const max = Math.max(1, ...top.map((b) => b.visits));
+  return (
+    <>
+      <section className="absolute left-16 top-[150px] flex w-[460px] flex-col gap-8">
+        <div className="rounded-[36px] border-[5px] border-[#1c1530] bg-yellow px-8 py-6 text-center text-ink shadow-[0_10px_0_#1c1530]">
+          <p className="text-[28px] font-black">總參觀人次</p>
+          <p className="font-display text-[130px] font-bold leading-none tracking-tight">
+            <CountUp value={stats.totalStamps} />
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-6">
+          <div className="rounded-[30px] border-[5px] border-[#1c1530] bg-mint px-5 py-5 text-center shadow-[0_8px_0_#1c1530]">
+            <p className="text-[22px] font-black">集滿 {stats.goal} 章</p>
+            <p className="font-display text-[64px] font-bold leading-none">{stats.completed}</p>
+          </div>
+          <div className="rounded-[30px] border-[5px] border-[#1c1530] bg-sky px-5 py-5 text-center shadow-[0_8px_0_#1c1530]">
+            <p className="text-[22px] font-black">集章人數</p>
+            <p className="font-display text-[64px] font-bold leading-none">{stats.visitors}</p>
+          </div>
+        </div>
+        <p className="text-center text-[26px] font-bold text-white/70">📱 到攤位掃 QR Code 集章</p>
+      </section>
+
+      <section className="absolute left-[580px] right-16 top-[150px] bottom-16 rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-10">
+        <h2 className="mb-8 text-[44px] font-black">
+          🎪 攤位人氣榜 <span className="ml-3 text-2xl font-bold text-white/60">即時更新</span>
+        </h2>
+        {top.length === 0 ? (
+          <p className="mt-32 text-center text-4xl font-black text-white/70">攤位準備中 ✨</p>
+        ) : (
+          <ol className="space-y-5">
+            {top.map((b, i) => (
+              <li key={b.id} className="grid grid-cols-[80px_380px_1fr] items-center gap-5" style={{ transition: "transform .5s" }}>
+                <span className="text-center text-[48px] font-black leading-none">
+                  {MEDAL[i] ?? <span className="font-display text-[40px] text-white/70">{i + 1}</span>}
+                </span>
+                <span className="truncate text-[36px] font-black">
+                  {b.emoji} {b.name}
+                </span>
+                <span className="relative h-[62px] rounded-full border-[4px] border-[#1c1530] bg-white/10">
+                  <span
+                    className={cx("absolute inset-y-0 left-0 rounded-full transition-[width] duration-700", bumped === b.id && "animate-pulse")}
+                    style={{ width: `${Math.max(6, (b.visits / max) * 100)}%`, background: BAR[i % BAR.length] }}
+                  />
+                  <span className="absolute inset-y-0 right-2 flex items-center gap-3">
+                    {bumped === b.id && <span className="animate-pop font-display text-[30px] font-bold text-yellow [text-shadow:0_3px_0_#1c1530]">+1</span>}
+                    <span className="rounded-full border-[3px] border-[#1c1530] bg-white px-4 font-display text-[30px] font-bold leading-[44px] text-ink">
+                      {b.visits}
+                      <span className="ml-1 text-lg">人</span>
+                    </span>
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+    </>
+  );
+}
+
+function Loading() {
+  return (
+    <section className="absolute inset-0 grid place-items-center">
+      <p className="animate-wiggle text-[120px]">🎁</p>
     </section>
   );
 }

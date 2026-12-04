@@ -81,9 +81,21 @@ const eventSchema = z.object({
   accessPassword: z.string().max(64).optional(),
   clearPassword: z.string().optional(),
   stampGoal: z.coerce.number().int().min(1).max(50).default(3),
+  mod_booths: z.literal("on").optional(),
+  mod_poll: z.literal("on").optional(),
+  mod_quiz: z.literal("on").optional(),
+  mod_draw: z.literal("on").optional(),
+  mod_desk: z.literal("on").optional(),
   identityMode: z.enum(["name_employee", "name_phone", "name_email", "nickname"]).default("name_employee"),
   status: z.enum(["draft", "live", "ended"]).optional(),
 });
+
+function modulesOf(input: z.infer<typeof eventSchema>) {
+  return {
+    boothsEnabled: input.mod_booths === "on",
+    modules: { poll: input.mod_poll === "on", quiz: input.mod_quiz === "on", draw: input.mod_draw === "on", desk: input.mod_desk === "on" },
+  };
+}
 
 function fieldsFor(mode: z.infer<typeof eventSchema>["identityMode"]) {
   switch (mode) {
@@ -137,6 +149,7 @@ export async function createEventAction(_: FormState, form: FormData): Promise<F
           accessPasswordHash: input.accessPassword ? await hashPassword(input.accessPassword) : null,
           checkinFields: fieldsFor(input.identityMode),
           stampGoal: input.stampGoal,
+          ...modulesOf(input),
           screenToken: randomToken(18),
           createdBy: admin.id,
         })
@@ -167,6 +180,7 @@ export async function updateEventAction(eventId: string, _: FormState, form: For
       themeColor: input.themeColor,
       logoUrl: input.logoUrl || null,
       stampGoal: input.stampGoal,
+      ...modulesOf(input),
       updatedAt: new Date(),
     };
     if (input.status) patch.status = input.status;

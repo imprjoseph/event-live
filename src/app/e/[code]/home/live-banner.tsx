@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Scene } from "@/db/schema";
 import { api } from "@/lib/client-fetch";
@@ -11,8 +12,8 @@ const LABEL: Record<Scene["type"], { emoji: string; text: string; tone: string }
   poll: { emoji: "🗳️", text: "投票開放中！快來投下你的一票", tone: "bg-sky-soft" },
   quiz: { emoji: "🧠", text: "問答開始！準備搶答", tone: "bg-grape-soft" },
   leaderboard: { emoji: "🏆", text: "排行榜揭曉中", tone: "bg-yellow-soft" },
-  stamps: { emoji: "🎟️", text: "集章進度統計中", tone: "bg-mint-soft" },
-  draw: { emoji: "🎁", text: "抽獎進行中，祝你好運！", tone: "bg-yellow-soft" },
+  stamps: { emoji: "🎪", text: "大螢幕正在公布攤位人氣榜！", tone: "bg-mint-soft" },
+  draw: { emoji: "🎁", text: "抽獎進行中，抬頭看大螢幕，祝你好運！", tone: "bg-yellow-soft" },
 };
 
 /**
@@ -23,11 +24,15 @@ export default function LiveBanner({
   code,
   initialScene,
   initialVersion,
+  initialWins = 0,
 }: {
   code: string;
   initialScene: Scene;
   initialVersion: number;
+  initialWins?: number;
 }) {
+  const [wins, setWins] = useState(initialWins);
+  const [newWin, setNewWin] = useState(false);
   const [scene, setScene] = useState(initialScene);
   const [offline, setOffline] = useState(false);
   const [flash, setFlash] = useState(false);
@@ -38,7 +43,7 @@ export default function LiveBanner({
     let stopped = false;
     const tick = async () => {
       if (document.visibilityState === "visible") {
-        const r = await api<{ changed: boolean; version: number; scene?: Scene }>(
+        const r = await api<{ changed: boolean; version: number; scene?: Scene; wins?: number }>(
           `/api/e/${code}/state?v=${version.current}`,
           { code, retries: 0 },
         );
@@ -46,6 +51,16 @@ export default function LiveBanner({
           setOffline(false);
           if (r.data.changed && r.data.scene) {
             version.current = r.data.version;
+            const w = r.data.wins;
+            if (typeof w === "number") {
+              setWins((prev) => {
+                if (w > prev) {
+                  setNewWin(true);
+                  navigator.vibrate?.([120, 60, 120, 60, 240]);
+                }
+                return w;
+              });
+            }
             setScene((prev) => {
               if (prev.type !== r.data.scene!.type) {
                 setFlash(true);
@@ -77,6 +92,20 @@ export default function LiveBanner({
   const l = LABEL[scene.type];
   return (
     <div aria-live="polite" className="space-y-2">
+      {wins > 0 && (
+        <Link
+          href={`/e/${code}/prizes`}
+          className={cx("sticker focus-ring flex items-center gap-3 bg-yellow p-4", newWin && "animate-pop")}
+        >
+          <span className="text-4xl" aria-hidden>
+            🎉
+          </span>
+          <span className="flex-1">
+            <span className="block text-lg font-black">{newWin ? "恭喜！你中獎了！" : `你已中獎 ${wins} 項`}</span>
+            <span className="text-sm font-bold">點這裡查看獎項與領獎 QR →</span>
+          </span>
+        </Link>
+      )}
       {offline && (
         <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold">📡 連線不穩，正在重新連線…</p>
       )}

@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["tests/**/*.test.ts"],
-    env: { APP_SECRET: "test-secret-test-secret-test-secret-0123456789" },
+    env: { APP_SECRET: "test-secret-test-secret-test-secret-0123456789", DATABASE_URL: "", PGLITE_DIR: "memory" },
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
   },
 });

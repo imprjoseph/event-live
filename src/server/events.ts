@@ -34,14 +34,35 @@ export async function getEventById(id: string): Promise<EventRow | null> {
   return rows[0] ?? null;
 }
 
-export async function getState(eventId: string): Promise<{ scene: Scene; version: number }> {
-  const db = await getDb();
-  const rows = await db
-    .select({ scene: eventState.scene, version: eventState.version })
-    .from(eventState)
-    .where(eq(eventState.eventId, eventId))
-    .limit(1);
-  return rows[0] ?? { scene: { type: "idle" }, version: 0 };
+/*
+ * 場景狀態快取：手機每 3 秒輪詢，數百支手機時若每次都查資料庫，負擔與延遲都高。
+ * 快取 1 秒並合併同時進來的查詢（同一時間只有一個查詢在路上）；本機 publish 時立即失效。
+ * 多機部署時其他機器最多晚 1 秒看到新場景，對 3 秒輪詢可忽略。
+ */
+type StateValue = { scene: Scene; version: number };
+const gs = globalThis as unknown as { __stateCache?: Map<string, { at: number; p: Promise<StateValue> }> };
+const stateCache = (gs.__stateCache ??= new Map());
+const STATE_TTL = 1_000;
+
+export function getState(eventId: string): Promise<StateValue> {
+  const hit = stateCache.get(eventId);
+  if (hit && Date.now() - hit.at < STATE_TTL) return hit.p;
+  const p = (async () => {
+    const db = await getDb();
+    const rows = await db
+      .select({ scene: eventState.scene, version: eventState.version })
+      .from(eventState)
+      .where(eq(eventState.eventId, eventId))
+      .limit(1);
+    return rows[0] ?? { scene: { type: "idle" } as Scene, version: 0 };
+  })();
+  stateCache.set(eventId, { at: Date.now(), p });
+  p.catch(() => stateCache.delete(eventId));
+  return p;
+}
+
+export function invalidateStateCache(eventId: string) {
+  stateCache.delete(eventId);
 }
 
 export async function checkinCount(eventId: string): Promise<number> {

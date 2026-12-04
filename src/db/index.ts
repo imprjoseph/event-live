@@ -28,8 +28,11 @@ async function init(): Promise<DB> {
     const { default: postgres } = await import("postgres");
     const { drizzle } = await import("drizzle-orm/postgres-js");
     const client = postgres(url, {
-      max: Number(process.env.DATABASE_POOL_MAX ?? 5),
+      max: Number(process.env.DATABASE_POOL_MAX ?? 10),
       prepare: false, // Supabase transaction pooler 不支援 prepared statements
+      // Supabase 連線池（Supavisor）遇到同一連線上管線化（pipelining）的多筆查詢時可能卡住，
+      // 實測同時多筆請求會有查詢永遠不回應。每條連線一次只送一筆查詢以避免此問題。
+      max_pipeline: 1,
       idle_timeout: 20,
     });
     return drizzle(client, { schema }) as unknown as DB;

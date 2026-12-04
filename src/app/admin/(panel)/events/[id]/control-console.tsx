@@ -9,10 +9,21 @@ const SCENES: { scene: Scene; emoji: string; title: string; desc: string; ready:
   { scene: { type: "idle" }, emoji: "☕", title: "待機畫面", desc: "活動名稱 + 簽到 QR", ready: true },
   { scene: { type: "checkin" }, emoji: "📸", title: "簽到頭像牆", desc: "即時人數與頭像", ready: true },
   { scene: { type: "leaderboard" }, emoji: "🏆", title: "排行榜", desc: "問答積分排名", ready: false },
-  { scene: { type: "stamps" }, emoji: "🎟️", title: "集章統計", desc: "攤位人氣排行", ready: false },
+  { scene: { type: "stamps" }, emoji: "🎪", title: "攤位人氣榜", desc: "各攤參觀人數排行", ready: true },
 ];
 
-export default function ControlConsole({ eventId, scene }: { eventId: string; scene: Scene }) {
+export default function ControlConsole({
+  eventId,
+  scene,
+  boothsEnabled,
+  quizEnabled,
+}: {
+  eventId: string;
+  scene: Scene;
+  boothsEnabled: boolean;
+  quizEnabled: boolean;
+}) {
+  const scenes = SCENES.filter((s) => (s.scene.type !== "stamps" || boothsEnabled) && (s.scene.type !== "leaderboard" || quizEnabled));
   const [current, setCurrent] = useState(scene.type);
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +31,7 @@ export default function ControlConsole({ eventId, scene }: { eventId: string; sc
   return (
     <div className="mt-5 space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        {SCENES.map((s) => {
+        {scenes.map((s) => {
           const active = current === s.scene.type;
           return (
             <button
@@ -64,6 +75,9 @@ export default function ControlConsole({ eventId, scene }: { eventId: string; sc
           );
         })}
       </div>
+      {current === "draw" && (
+        <p className="rounded-2xl bg-yellow-soft px-4 py-3 text-sm font-bold">🎁 大螢幕正在顯示抽獎畫面，請到「抽獎」頁操作；點上方任一畫面即可切回。</p>
+      )}
       {error && <Alert>{error}</Alert>}
     </div>
   );

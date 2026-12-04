@@ -2,7 +2,7 @@
 
 掃 QR Code 就能參加的活動互動平台，適用尾牙、春酒、家庭日、園遊會、論壇。參與者不用下載 App。
 
-> 目前進度：**M0–M2 完成**，也就是「建立活動 → 掃碼簽到 → 大螢幕即時顯示」整條流程。投票、問答、集章、抽獎在後續里程碑開發。
+> 目前進度：**M0–M2、M5、M6 完成**：建立活動 → 掃碼簽到 → 大螢幕即時顯示，攤位集章與各攤參觀統計，以及抽獎（三種動畫、現場報到、領獎管理、得獎報表）。投票、問答在後續里程碑開發。
 
 ## 快速開始
 
@@ -15,7 +15,7 @@ npm run dev     # http://localhost:3000
 ```
 
 - 管理員帳號與密碼：見 `.env.local` 裡的 `ADMIN_EMAIL` 與 `ADMIN_PASSWORD`
-- 示範活動的手機入口：<http://localhost:3000/e/demo>
+- 示範活動的手機入口：<http://localhost:3000/e/demo>（尾牙）、<http://localhost:3000/e/fair>（園遊會，含 8 個攤位與集章資料）。兩個示範活動都已建立抽獎獎項
 - 大螢幕：登入後台，進入活動，按「📺 開啟大螢幕」
 - 用手機實測：執行 `npm run dev:lan`，手機連同一個 Wi-Fi 後，掃後台顯示的 QR Code
 
@@ -59,10 +59,49 @@ npm run dev     # http://localhost:3000
 | POST | `/api/e/{code}/checkin` | 簽到。重複簽到時回傳既有身分 |
 | POST | `/api/e/{code}/session` | cookie 遺失時，用 localStorage 備份的 token 恢復身分 |
 | GET | `/api/e/{code}/state?v=` | 手機輪詢目前場景 |
+| POST | `/api/e/{code}/stamps` | 攤位集章 `{ booth, code? }`。同一攤重複送出回傳 `already:true` |
+| GET | `/api/admin/events/{id}/booths.csv` | 匯出各攤參觀人數（需後台登入，host 以上） |
+| POST | `/api/admin/events/{id}/desk` | 報到／領獎台：`scan`、`search`、`verify`、`claim`（staff 以上） |
+| GET | `/api/admin/events/{id}/draw.csv` | 匯出得獎名單與抽獎稽核紀錄（含個資，admin 以上） |
 | GET | `/api/screen/{code}/snapshot?t=` | 大螢幕的完整快照 |
 | GET | `/api/screen/{code}/stream?t=` | 大螢幕與後台的 SSE 串流 |
 
 錯誤格式統一為 `{ ok:false, error:{ code, message } }`。
+
+## 攤位集章
+
+- **開啟方式**：建立或編輯活動時勾選「開放攤位集章」（園遊會預設開啟；研討會顯示為「研討會設有展攤」；尾牙顯示為「設有遊戲攤位」）。
+- **後台**：活動控制台 →「🎪 攤位集章」。可新增、編輯、刪除攤位，下載單一攤位 QR，或「列印攤位 QR」一次印出 A4 立牌（每頁 2 張）。
+- **集章方式**：每攤可選「掃碼即集章」或「掃碼 + 4 碼驗證碼」（驗證碼由攤位人員口頭告知，不印在立牌上，可隨時重新產生）。
+- **參觀數統計**：參觀人數＝在該攤集章的不重複人數。後台每 10 秒自動更新，可匯出 CSV（Excel 可直接開啟）。大螢幕「攤位人氣榜」即時顯示排名、總參觀人次與集滿人數。
+- **完成門檻**：活動設定的「集滿幾章」；攤位數比門檻少時，以攤位數為準。
+- **未簽到就掃攤位 QR**：會先導到簽到頁，簽到完成後自動回到該攤位。
+
+## 活動模組
+
+建立或編輯活動時可勾選要開啟的模組（依活動類型有預設值，可自行調整）：
+
+| 模組 | 尾牙 | 研討會 | 園遊會 |
+|---|---|---|---|
+| 攤位集章 | 選用 | 選用（「設有展攤」） | ✓ |
+| 抽獎 | ✓ | 選用 | ✓ |
+| 報到／領獎台 | ✓ | 選用 | ✓ |
+| 投票、問答 | 開發中 | 開發中 | — |
+
+關閉的模組不會出現在手機首頁、大螢幕場景與後台，相關 API 也會拒絕請求。
+
+## 抽獎
+
+- **後台**：活動控制台 →「🎁 抽獎」。設定獎項（名稱、數量、表情符號、動畫、資格、是否允許重複中獎），每個獎項顯示目前符合資格的人數。
+- **三種動畫**：摸彩箱、彩球機、拉霸機，每個獎項可各自選擇。按「上大螢幕」先顯示獎項，按「開始抽獎」後大螢幕播放約 5 秒動畫再揭曉。
+- **資格池**：全部簽到者／僅限現場報到者（需開啟報到台）／集章達標者（需開啟攤位集章）。預設已中過獎的人不會再中。
+- **公平與防弊**：由伺服器以 `crypto.randomInt` 抽出，前端只負責播放動畫。同一獎項用資料庫 advisory lock 串行化，同時按多次也不會超抽；`(prize_id, participant_id)` 唯一約束。每次抽獎記錄時間、操作者、資格人數與資格名單的 sha256 雜湊。
+- **取消與遞補**：可取消某位得主（需填原因），再由第一順位備取遞補；已領獎者不能取消。
+- **報到／領獎台**（iPad 或筆電）：參與者在手機「我的抽獎」頁出示通行 QR，工作人員用相機掃描完成現場報到或發放獎品，也可用姓名、員編、手機末 4 碼搜尋。同一份獎品只能發放一次。
+  - 相機需要 HTTPS（或 localhost）。在區網用 http 開啟時相機無法使用，請改用搜尋。
+  - 通行 QR 內容為 `HL1.{參與者ID}.{HMAC}`，不含個資，竄改後無法使用。
+- **斷線處理**：手機每 3 秒輪詢並自動重試；大螢幕斷線時保留最後畫面並自動重連；所有寫入都在伺服器驗證並具冪等性。
+- **得獎報表**：「下載得獎報表」產生 CSV，包含得主、備取、取消紀錄、領獎時間與每次抽獎的稽核資料。
 
 ## 安全設計
 
@@ -74,6 +113,10 @@ npm run dev     # http://localhost:3000
 - **限流**：計數存在資料庫，所以多台伺服器之間也一致。簽到、登入、活動密碼錯誤都有各自的上限。
 - **稽核紀錄**：登入、登入失敗、建立與修改活動、切換場景、身分恢復都會寫入 `audit_logs`。
 - **輸入驗證**：所有輸入用 zod 驗證，request body 上限 64KB。
+- **Supabase 公開 API 封鎖**：所有資料表啟用 RLS 且不開放 `anon`、`authenticated`，只有伺服器能存取。
+- **防重複集章**：資料庫唯一約束 `(booth_id, participant_id)`；驗證碼輸錯 6 次後鎖 10 分鐘。
+- **抽獎**：伺服器端亂數、advisory lock、唯一約束、名單雜湊與操作者紀錄；取消需填原因並寫入稽核；匯出報表需 admin 並寫入稽核。
+- **輪詢快取**：場景狀態快取 1 秒、參與者資料快取 15 秒，大部分手機輪詢不需查資料庫。
 
 ## 部署
 
@@ -90,7 +133,12 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 
 1. 建立 Supabase 專案，取得 Transaction pooler 連線字串（port 6543）填入 `DATABASE_URL`，Session 或 Direct 連線字串填入 `DATABASE_MIGRATE_URL`。
 2. 在本機執行 `npm run db:migrate` 與 `npm run seed`。
-3. 在 Vercel 設定環境變數 `APP_SECRET`、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`APP_URL`。
+3. 在 Vercel 設定環境變數 `APP_SECRET`、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`（新版 `sb_secret_…` 或舊版 service_role 皆可）、`APP_URL`。
+4. Vercel 的 Function Region 請選與 Supabase 相同地區（例如 Singapore `sin1`），每次查詢的延遲才會在個位數毫秒。
+
+資料庫連線已關閉查詢管線化（`max_pipeline: 1`）：實測經 Supabase 連線池時，同一連線上的多筆管線化查詢可能永遠不回應。
+
+本系統不使用 Supabase Data API。migration `0001_lockdown_public_api` 會對所有資料表啟用 RLS，並撤銷 `anon`、`authenticated` 角色的權限，避免有人用公開金鑰讀取資料。
 
 > 注意：Vercel Hobby 方案限非商業用途，企業活動請評估改用 Pro 或方案 A。Serverless 環境不適合長時間的 SSE 連線，所以多機部署時需要 Supabase Realtime。這部分的大螢幕前端訂閱會在後續里程碑補齊。
 
@@ -103,6 +151,6 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 - [x] M2 掃碼簽到、身分恢復、大螢幕簽到牆（即時）、主持人切換場景
 - [ ] M3 即時投票（單選、多選、評分）與圖表
 - [ ] M4 問答：倒數、計分、排行榜、CSV 匯入
-- [ ] M5 攤位集章、工作人員端
-- [ ] M6 抽獎：資格池、動畫、取消、重抽、備取、稽核、匯出
+- [x] M5 攤位集章、各攤參觀統計、CSV 匯出、大螢幕人氣榜（工作人員代為集章模式尚未開放）
+- [x] M6 抽獎：資格池、三種動畫、取消、備取遞補、報到／領獎台、稽核、得獎報表
 - [ ] M7 報表、操作紀錄頁、Supabase Realtime 前端訂閱、部署驗證

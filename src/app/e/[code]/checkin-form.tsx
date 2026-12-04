@@ -10,9 +10,9 @@ import { api, loadToken, saveToken } from "@/lib/client-fetch";
 
 const noopSubscribe = () => () => {};
 
-type Props = { code: string; fields: CheckinField[]; needsPassword: boolean };
+type Props = { code: string; fields: CheckinField[]; needsPassword: boolean; next?: string | null };
 
-export default function CheckinForm({ code, fields, needsPassword }: Props) {
+export default function CheckinForm({ code, fields, needsPassword, next }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
   const [displayName, setDisplayName] = useState("");
@@ -35,10 +35,10 @@ export default function CheckinForm({ code, fields, needsPassword }: Props) {
   useEffect(() => {
     if (!hasStoredToken) return;
     api<{ participantId: string }>(`/api/e/${code}/session`, { method: "POST", code, retries: 1 }).then((r) => {
-      if (r.ok) router.replace(`/e/${code}/home`);
+      if (r.ok) router.replace(next ?? `/e/${code}/home`);
       else setRestoreFailed(true);
     });
-  }, [code, router, hasStoredToken]);
+  }, [code, router, hasStoredToken, next]);
 
   const nameKey = fields.find((f) => f.key === "name" || f.key === "nickname")?.key;
   const shownName = nameTouched ? displayName : (nameKey ? values[nameKey] ?? "" : displayName).slice(0, 16);
@@ -67,7 +67,7 @@ export default function CheckinForm({ code, fields, needsPassword }: Props) {
     });
     if (res.ok) {
       saveToken(code, res.data.token);
-      router.replace(`/e/${code}/home${res.data.restored ? "?welcome=back" : "?welcome=1"}`);
+      router.replace(next ?? `/e/${code}/home${res.data.restored ? "?welcome=back" : "?welcome=1"}`);
       return;
     }
     inflight.current = false;

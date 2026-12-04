@@ -9,7 +9,7 @@ export type RealtimeMessage =
   | Msg<"poll.tally", { pollId: string }>
   | Msg<"quiz.updated", { questionId: string }>
   | Msg<"leaderboard.updated", Record<string, never>>
-  | Msg<"stamp.awarded", { boothId: string }>
+  | Msg<"stamp.awarded", { boothId: string; completed: boolean }>
   | Msg<"draw.result", { prizeId: string; drawId: string }>
   | Msg<"draw.revoked", { prizeId: string }>;
 

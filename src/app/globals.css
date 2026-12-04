@@ -31,6 +31,7 @@
   --animate-float: float 6s ease-in-out infinite;
   --animate-wiggle: wiggle 1.6s ease-in-out infinite;
   --animate-rise: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-stamp: stamp 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
 :root {
@@ -164,6 +165,59 @@ body {
   }
   to {
     transform: translateY(0);
+    opacity: 1;
+  }
+}
+/* ---------- 抽獎動畫 ---------- */
+@keyframes box-shake {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  20% { transform: rotate(-5deg) translateY(-6px); }
+  40% { transform: rotate(4deg) translateY(2px); }
+  60% { transform: rotate(-3deg) translateY(-4px); }
+  80% { transform: rotate(5deg) translateY(1px); }
+}
+@keyframes ticket-fly {
+  0% { transform: translate(0, 0) rotate(0) scale(0.4); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); opacity: 0; }
+}
+@keyframes ball-bounce {
+  0% { transform: translate(var(--x1), var(--y1)); }
+  25% { transform: translate(var(--x2), var(--y2)); }
+  50% { transform: translate(var(--x3), var(--y3)); }
+  75% { transform: translate(var(--x4), var(--y4)); }
+  100% { transform: translate(var(--x1), var(--y1)); }
+}
+@keyframes ball-out {
+  0% { transform: translate(0, -60px) scale(0.6); }
+  45% { transform: translate(0, 120px) scale(1); }
+  65% { transform: translate(0, 90px) scale(1.05); }
+  100% { transform: translate(0, 120px) scale(1); }
+}
+@keyframes reel-spin {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--reel-end)); }
+}
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 201 60 / 0.6); }
+  50% { box-shadow: 0 0 0 28px rgb(255 201 60 / 0); }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* 蓋章：從上方重重落下 */
+@keyframes stamp {
+  0% {
+    transform: scale(2.6) rotate(-24deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.88) rotate(-10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-10deg);
     opacity: 1;
   }
 }

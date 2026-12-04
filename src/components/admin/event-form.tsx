@@ -1,7 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { EventMode } from "@/db/schema";
+import type { EventMode, EventModules } from "@/db/schema";
+import { MODULE_DEFAULTS, MODULE_INFO, boothLabel, type ModuleKey } from "@/lib/modules";
 import { Alert, Button, Field, MODE_EMOJI, MODE_LABEL, cx } from "@/components/ui";
 import type { FormState } from "@/app/admin/actions";
 
@@ -16,6 +17,8 @@ export type EventFormDefaults = {
   themeColor?: string;
   logoUrl?: string;
   stampGoal?: number;
+  boothsEnabled?: boolean;
+  modules?: EventModules;
   hasPassword?: boolean;
   status?: "draft" | "live" | "ended";
 };
@@ -34,6 +37,10 @@ export default function EventForm({
   const [state, formAction, pending] = useActionState(action, undefined);
   const [mode, setMode] = useState<EventMode>(defaults.mode ?? "gala");
   const [color, setColor] = useState(defaults.themeColor ?? "#ff5a7a");
+  const [mods, setMods] = useState<Record<ModuleKey, boolean>>(() => {
+    const base = MODULE_DEFAULTS[defaults.mode ?? "gala"];
+    return { ...base, ...defaults.modules, booths: defaults.boothsEnabled ?? base.booths };
+  });
 
   return (
     <form action={formAction} className="space-y-6">
@@ -48,7 +55,10 @@ export default function EventForm({
                 mode === m ? "-translate-y-1 bg-yellow shadow-[0_5px_0_#2b2140]" : "bg-white",
               )}
             >
-              <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => setMode(m)} className="sr-only" />
+              <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => {
+                  setMode(m);
+                  if (isNew) setMods(MODULE_DEFAULTS[m]);
+                }} className="sr-only" />
               <span className="text-3xl">{MODE_EMOJI[m]}</span>
               {MODE_LABEL[m]}
             </label>
@@ -107,11 +117,47 @@ export default function EventForm({
         </div>
       </fieldset>
 
+      <fieldset>
+        <legend className="mb-1 text-[15px] font-extrabold">活動模組</legend>
+        <p className="mb-3 text-sm font-semibold text-ink-soft">勾選這場活動要用的功能；未勾選的功能不會出現在參加者手機與主持人控制台。</p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {MODULE_INFO.map((m) => {
+            const on = mods[m.key];
+            return (
+              <label
+                key={m.key}
+                className={cx(
+                  "relative flex cursor-pointer items-start gap-3 rounded-3xl border-[2.5px] border-ink p-4 transition-transform has-[:focus-visible]:outline has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-sky",
+                  on ? "-translate-y-0.5 bg-mint-soft shadow-[0_4px_0_#2b2140]" : "bg-white",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  name={`mod_${m.key}`}
+                  checked={on}
+                  onChange={(e) => setMods((s) => ({ ...s, [m.key]: e.target.checked }))}
+                  className="mt-1 h-5 w-5 shrink-0 accent-mint"
+                />
+                <span>
+                  <span className="block font-black">
+                    {m.emoji} {m.key === "booths" ? boothLabel(mode) : m.title}
+                  </span>
+                  <span className="text-sm font-semibold text-ink-soft">{m.desc}</span>
+                </span>
+                {m.soon && (
+                  <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-yellow px-2 text-[11px] font-black">開發中</span>
+                )}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Logo 圖片網址（選填）" htmlFor="logoUrl">
           <input id="logoUrl" name="logoUrl" type="url" className="input" defaultValue={defaults.logoUrl} placeholder="https://…/logo.png" />
         </Field>
-        <Field label="集滿幾章可抽獎" htmlFor="stampGoal">
+        <Field label="集滿幾章算完成（可抽獎）" htmlFor="stampGoal">
           <input id="stampGoal" name="stampGoal" type="number" min={1} max={50} className="input" defaultValue={defaults.stampGoal ?? 3} />
         </Field>
         {isNew && (

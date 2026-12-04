@@ -18,6 +18,11 @@ import {
 export type EventMode = "gala" | "forum" | "fair";
 export type MemberRole = "owner" | "admin" | "host" | "staff";
 
+/** 可選模組：每個活動各自開關（攤位集章使用 events.booths_enabled） */
+export type EventModules = { poll: boolean; quiz: boolean; draw: boolean; desk: boolean };
+export type DrawAnimation = "box" | "balls" | "slot";
+export type PrizePool = "all" | "verified" | "stamps";
+
 /** 簽到欄位設定。identity=true 的欄位組合用於防止重複簽到 */
 export type CheckinField = {
   key: string;
@@ -86,6 +91,10 @@ export const events = pgTable("events", {
   accessPasswordHash: text("access_password_hash"),
   checkinFields: jsonb("checkin_fields").$type<CheckinField[]>().notNull(),
   requireRoster: boolean("require_roster").notNull().default(false),
+  /** 是否開放攤位集章（園遊會預設開啟；研討會有展攤時開啟） */
+  boothsEnabled: boolean("booths_enabled").notNull().default(false),
+  /** 投票、問答、抽獎、現場報到/領獎是否啟用 */
+  modules: jsonb("modules").$type<EventModules>().notNull().default({ poll: true, quiz: true, draw: true, desk: false }),
   /** 集滿幾章取得抽獎資格 */
   stampGoal: integer("stamp_goal").notNull().default(3),
   /** 大螢幕唯讀 token */
@@ -164,6 +173,9 @@ export const participants = pgTable(
     tokenVersion: integer("token_version").notNull().default(1),
     teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
     checkedInAt: timestamp("checked_in_at", { withTimezone: true }).notNull().defaultNow(),
+    /** 工作人員現場核對報到（iPad 掃描）的時間與人員 */
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: text("verified_by"),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -293,8 +305,9 @@ export const booths = pgTable(
     /** 工作人員連結 = id + HMAC(id:version)；version +1 即可作廢舊連結 */
     staffKeyVersion: integer("staff_key_version").notNull().default(1),
     sort: integer("sort").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("booths_public_code_uq").on(t.publicCode)],
+  (t) => [uniqueIndex("booths_public_code_uq").on(t.publicCode), index("booths_event_idx").on(t.eventId)],
 );
 
 export const stamps = pgTable(
@@ -331,10 +344,13 @@ export const prizes = pgTable("prizes", {
   name: text("name").notNull(),
   emoji: text("emoji").notNull().default("🎁"),
   quantity: integer("quantity").notNull().default(1),
-  /** all=所有簽到者、stamps=集章達標者 */
-  pool: text("pool").$type<"all" | "stamps">().notNull().default("all"),
+  /** all=所有簽到者、verified=工作人員現場報到者、stamps=集章達標者 */
+  pool: text("pool").$type<PrizePool>().notNull().default("all"),
+  /** 大螢幕抽獎動畫：box=摸彩箱、balls=彩球機、slot=拉霸機 */
+  animation: text("animation").$type<DrawAnimation>().notNull().default("box"),
   allowRepeatWinner: boolean("allow_repeat_winner").notNull().default(false),
   sort: integer("sort").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 export const draws = pgTable("draws", {
@@ -350,6 +366,10 @@ export const draws = pgTable("draws", {
   poolSize: integer("pool_size").notNull(),
   /** sha256(排序後的資格者 id 清單)，供稽核 */
   poolHash: text("pool_hash").notNull(),
+  /** 本次抽出的正取與備取人數 */
+  winnerCount: integer("winner_count").notNull().default(0),
+  backupCount: integer("backup_count").notNull().default(0),
+  animation: text("animation").$type<DrawAnimation>().notNull().default("box"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -370,14 +390,22 @@ export const drawResults = pgTable(
       .notNull()
       .references(() => participants.id, { onDelete: "cascade" }),
     status: text("status").$type<"won" | "backup" | "revoked">().notNull(),
+    /** 同一次抽獎中的順序（1 起算；備取接在正取之後） */
+    rank: integer("rank").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
     revokedBy: text("revoked_by"),
     revokeReason: text("revoke_reason"),
+    /** 備取遞補為正取的時間 */
+    promotedAt: timestamp("promoted_at", { withTimezone: true }),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    claimedBy: text("claimed_by"),
   },
   (t) => [
     index("draw_results_event_idx").on(t.eventId),
     index("draw_results_prize_idx").on(t.prizeId),
+    /** 同一獎項同一人只會出現一次（取消資格者也不會再被同一獎項抽中） */
+    uniqueIndex("draw_results_prize_participant_uq").on(t.prizeId, t.participantId),
   ],
 );
 

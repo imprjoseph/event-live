@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { eventState } from "@/db/schema";
 import type { RealtimeMessage } from "./realtime-types";
+import { invalidateStateCache } from "@/server/events";
 
 type Listener = (msg: RealtimeMessage) => void;
 type Bus = Map<string, Set<Listener>>;
@@ -41,6 +42,7 @@ export async function publish(
       .where(eq(eventState.eventId, eventId))
       .returning({ version: eventState.version });
     v = rows[0]?.version ?? 0;
+    invalidateStateCache(eventId);
   }
   const msg = { type, v, ts: Date.now(), payload } as RealtimeMessage;
   bus.get(eventId)?.forEach((fn) => {
@@ -61,7 +63,12 @@ async function broadcastSupabase(eventId: string, msg: RealtimeMessage) {
   try {
     await fetch(`${url}/realtime/v1/api/broadcast`, {
       method: "POST",
-      headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      // 新版 secret key（sb_secret_…）只能放在 apikey；舊版 service_role JWT 另需 Authorization
+      headers: {
+        apikey: key,
+        ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}),
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ messages: [{ topic: `event:${eventId}`, event: "msg", payload: msg }] }),
     });
   } catch (e) {

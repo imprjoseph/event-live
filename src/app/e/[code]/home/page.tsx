@@ -7,6 +7,9 @@ import { Avatar, Badge, Brand, Confetti } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
 import { getMe } from "@/lib/participant";
 import { getEventByCode, getState } from "@/server/events";
+import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
+import { myWinCount } from "@/server/draw";
+import Link from "next/link";
 import LiveBanner from "./live-banner";
 
 export const metadata: Metadata = { title: "活動首頁" };
@@ -14,8 +17,8 @@ export const metadata: Metadata = { title: "活動首頁" };
 const TILES = [
   { key: "poll", emoji: "🗳️", title: "即時投票", desc: "選出你心中的第一名", bg: "bg-sky-soft" },
   { key: "quiz", emoji: "🧠", title: "搶答問答", desc: "答對又快分數最高", bg: "bg-grape-soft" },
-  { key: "stamps", emoji: "🎟️", title: "電子集章", desc: "逛攤位收集印章", bg: "bg-mint-soft" },
-  { key: "prizes", emoji: "🎁", title: "抽獎查詢", desc: "看看有沒有中大獎", bg: "bg-yellow-soft" },
+  { key: "stamps", emoji: "🎟️", title: "攤位集章", desc: "逛攤位收集印章", bg: "bg-mint-soft" },
+  { key: "prizes", emoji: "🎁", title: "抽獎", desc: "看看有沒有中大獎", bg: "bg-yellow-soft" },
 ] as const;
 
 export default async function HomePage({ params, searchParams }: PageProps<"/e/[code]/home">) {
@@ -35,6 +38,19 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
       .then((r) => (r[0]?.n ?? 0) + 1),
     getState(event.id),
   ]);
+
+  const [boothList, mine] = event.boothsEnabled
+    ? await Promise.all([listBooths(event.id), myStampBoothIds(me.id)])
+    : [[], new Set<string>()];
+  const stampGoal = effectiveGoal(event.stampGoal, boothList.length);
+  const wins = event.modules.draw ? await myWinCount(me.id) : 0;
+  const enabled: Record<(typeof TILES)[number]["key"], boolean> = {
+    poll: event.modules.poll,
+    quiz: event.modules.quiz,
+    stamps: event.boothsEnabled,
+    prizes: event.modules.draw,
+  };
+  const tiles = TILES.filter((t) => enabled[t.key]);
 
   const welcome = sp.welcome === "1" ? "new" : sp.welcome === "back" ? "back" : null;
 
@@ -70,14 +86,53 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
           )}
         </section>
 
-        <LiveBanner code={event.code} initialScene={state.scene} initialVersion={state.version} />
+        <LiveBanner code={event.code} initialScene={state.scene} initialVersion={state.version} initialWins={wins} />
 
         <section aria-labelledby="games" className="space-y-3">
           <h2 id="games" className="px-1 text-lg font-black">
             活動<span className="highlight">任務</span>
           </h2>
           <div className="grid grid-cols-2 gap-3">
-            {TILES.map((t, i) => (
+            {tiles.map((t, i) =>
+              t.key === "prizes" ? (
+                <Link
+                  key={t.key}
+                  href={`/e/${event.code}/prizes`}
+                  className={`sticker focus-ring relative flex min-h-36 flex-col justify-between p-4 transition-transform animate-rise hover:-translate-y-0.5 ${t.bg}`}
+                  style={{ animationDelay: `${0.05 * i}s` }}
+                >
+                  <span className="text-4xl" aria-hidden>
+                    {t.emoji}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black">{t.title}</h3>
+                    <p className="text-sm font-semibold text-ink-soft">{wins ? `你已中獎 ${wins} 項！` : t.desc}</p>
+                  </div>
+                  <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-yellow px-2 text-xs font-black">
+                    {wins ? "中獎 🎉" : event.modules.desk ? "通行 QR" : "開放中"}
+                  </span>
+                </Link>
+              ) : t.key === "stamps" ? (
+                <Link
+                  key={t.key}
+                  href={`/e/${event.code}/stamps`}
+                  className={`sticker focus-ring relative flex min-h-36 flex-col justify-between p-4 transition-transform animate-rise hover:-translate-y-0.5 ${t.bg}`}
+                  style={{ animationDelay: `${0.05 * i}s` }}
+                >
+                  <span className="text-4xl" aria-hidden>
+                    {t.emoji}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black">{t.title}</h3>
+                    <p className="text-sm font-semibold text-ink-soft">
+                      已集 <span className="font-display text-base text-ink">{mine.size}</span> / {stampGoal} 章
+                    </p>
+                  </div>
+                  <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-yellow px-2 text-xs font-black">
+                    {mine.size >= stampGoal && boothList.length ? "已集滿 🏅" : "開放中"}
+                  </span>
+                </Link>
+              ) : (
               <div
                 key={t.key}
                 className={`sticker relative flex min-h-36 flex-col justify-between p-4 animate-rise ${t.bg}`}
@@ -94,7 +149,8 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
                   即將開放
                 </span>
               </div>
-            ))}
+              ),
+            )}
           </div>
         </section>
 

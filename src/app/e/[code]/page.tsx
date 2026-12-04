@@ -10,11 +10,15 @@ export async function generateMetadata({ params }: PageProps<"/e/[code]">): Prom
   return { title: event ? `${event.name} 簽到` : "活動簽到" };
 }
 
-export default async function EntryPage({ params }: PageProps<"/e/[code]">) {
+export default async function EntryPage({ params, searchParams }: PageProps<"/e/[code]">) {
   const { code } = await params;
   const event = await getEventByCode(code);
   if (!event) notFound();
-  if (await getMe(event.id)) redirect(`/e/${event.code}/home`);
+  // 只允許導回本活動的攤位頁，避免被當成任意跳轉
+  const rawNext = (await searchParams).next;
+  const next =
+    typeof rawNext === "string" && new RegExp(`^/e/${event.code}/b/[a-z0-9]{4,16}$`).test(rawNext) ? rawNext : null;
+  if (await getMe(event.id)) redirect(next ?? `/e/${event.code}/home`);
 
   const dateText = event.startsAt
     ? new Intl.DateTimeFormat("zh-TW", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(event.startsAt)
@@ -49,6 +53,12 @@ export default async function EntryPage({ params }: PageProps<"/e/[code]">) {
           </div>
         </section>
 
+        {next && event.status !== "ended" && (
+          <p className="rounded-2xl border-[2.5px] border-ink bg-yellow-soft px-4 py-3 text-center font-bold">
+            🎟️ 先完成簽到，馬上帶你回到攤位集章！
+          </p>
+        )}
+
         {event.status === "ended" ? (
           <div className="sticker p-6 text-center text-lg font-bold">活動已結束，謝謝你的參與 🎉</div>
         ) : (
@@ -56,6 +66,7 @@ export default async function EntryPage({ params }: PageProps<"/e/[code]">) {
             code={event.code}
             fields={event.checkinFields}
             needsPassword={!!event.accessPasswordHash}
+            next={next}
           />
         )}
 

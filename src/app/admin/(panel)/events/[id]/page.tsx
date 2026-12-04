@@ -6,6 +6,8 @@ import EventForm from "@/components/admin/event-form";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { qrSvg } from "@/lib/qr";
 import { baseUrl } from "@/lib/url";
+import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
+import { listPrizes } from "@/server/draw";
 import { checkinCount, getEventById, getState, onlineCount, recentCheckins } from "@/server/events";
 import { rotateScreenTokenAction, updateEventAction } from "../../../actions";
 import ControlConsole from "./control-console";
@@ -37,6 +39,10 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
     recentCheckins(event.id, 12),
     baseUrl(),
   ]);
+  const booths = event.boothsEnabled ? await listBooths(event.id) : [];
+  const boothStats = event.boothsEnabled ? await boothSummary(event.id, effectiveGoal(event.stampGoal, booths.length)) : null;
+  const prizeList = event.modules.draw ? await listPrizes(event.id) : [];
+  const prizeTotals = prizeList.reduce((a, p) => ({ qty: a.qty + p.quantity, won: a.won + p.won, claimed: a.claimed + p.claimed }), { qty: 0, won: 0, claimed: 0 });
   const joinUrl = `${base}/e/${event.code}`;
   const screenUrl = `${base}/screen/${event.code}?t=${event.screenToken}`;
   const qr = await qrSvg(joinUrl);
@@ -73,13 +79,45 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
+      {(boothStats || event.modules.draw || event.modules.desk) && (
+        <div className="grid gap-4 md:grid-cols-3">
+          {boothStats && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/booths`}
+              emoji="🎪"
+              title="攤位集章"
+              desc={booths.length ? `${booths.length} 攤・參觀 ${boothStats.totalStamps} 人次・集滿 ${boothStats.completed} 人` : "尚未建立攤位，點此新增"}
+              bg="bg-mint-soft"
+            />
+          )}
+          {event.modules.draw && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/draw`}
+              emoji="🎁"
+              title="抽獎"
+              desc={prizeList.length ? `${prizeList.length} 個獎項・已抽 ${prizeTotals.won}/${prizeTotals.qty}・已領 ${prizeTotals.claimed}` : "尚未建立獎項，點此新增"}
+              bg="bg-yellow-soft"
+            />
+          )}
+          {event.modules.desk && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/desk`}
+              emoji="📋"
+              title="報到／領獎台"
+              desc="平板掃描參加者 QR，核對報到與發放獎品"
+              bg="bg-sky-soft"
+            />
+          )}
+        </div>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="sticker p-6">
           <h2 className="text-xl font-black">
             🎛️ 主持人<span className="highlight">控制台</span>
           </h2>
           <p className="mt-1 text-sm font-semibold text-ink-soft">點選即切換大螢幕畫面，參與者手機也會同步收到通知</p>
-          <ControlConsole eventId={event.id} scene={state.scene} />
+          <ControlConsole eventId={event.id} scene={state.scene} boothsEnabled={event.boothsEnabled} quizEnabled={event.modules.quiz} />
         </section>
 
         <section className="sticker flex flex-col items-center p-6 text-center">
@@ -137,6 +175,8 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
                 themeColor: event.themeColor,
                 logoUrl: event.logoUrl ?? "",
                 stampGoal: event.stampGoal,
+                boothsEnabled: event.boothsEnabled,
+                modules: event.modules,
                 hasPassword: !!event.accessPasswordHash,
                 status: event.status,
               }}
@@ -145,5 +185,19 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
         </details>
       )}
     </div>
+  );
+}
+
+function ModuleCard({ href, emoji, title, desc, bg }: { href: string; emoji: string; title: string; desc: string; bg: string }) {
+  return (
+    <Link href={href} className={`sticker focus-ring flex items-center gap-4 p-5 transition-transform hover:-translate-y-0.5 ${bg}`}>
+      <span className="text-4xl" aria-hidden>
+        {emoji}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-xl font-black">{title} →</span>
+        <span className="text-sm font-semibold text-ink-soft">{desc}</span>
+      </span>
+    </Link>
   );
 }

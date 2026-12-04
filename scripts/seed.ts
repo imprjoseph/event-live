@@ -10,11 +10,11 @@ config();
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { adminUsers, eventMembers, eventState, events, participants } from "../src/db/schema";
+import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, stamps } from "../src/db/schema";
 import bcrypt from "bcryptjs";
 import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
-import { randomToken } from "../src/lib/crypto";
+import { randomCode, randomDigits, randomToken } from "../src/lib/crypto";
 import { identityHash } from "../src/lib/identity";
 
 const reset = process.argv.includes("--reset");
@@ -50,9 +50,39 @@ async function main() {
   const existing = (await db.select().from(events).where(eq(events.code, "demo")).limit(1))[0];
   if (existing && !reset) {
     console.log("✓ 示範活動 /e/demo 已存在（加 --reset 可重建）");
-    return;
+  } else {
+    if (existing) await db.delete(events).where(eq(events.id, existing.id));
+    await seedGala(db, admin.id);
   }
-  if (existing) await db.delete(events).where(eq(events.id, existing.id));
+  await seedFair(db, admin.id);
+  await ensurePrizes(db, "demo", [
+    { name: "頭獎 iPhone", emoji: "📱", quantity: 1, pool: "all", animation: "slot", sort: 1 },
+    { name: "貳獎 Switch 遊戲機", emoji: "🎮", quantity: 2, pool: "all", animation: "balls", sort: 2 },
+    { name: "參獎 百貨禮券", emoji: "🧧", quantity: 5, pool: "all", animation: "box", sort: 3 },
+    { name: "現場報到獎 星巴克", emoji: "☕", quantity: 3, pool: "verified", animation: "box", sort: 4 },
+  ]);
+  await ensurePrizes(db, "fair", [
+    { name: "集章大獎 腳踏車", emoji: "🚲", quantity: 1, pool: "stamps", animation: "slot", sort: 1 },
+    { name: "集章好禮 藍牙耳機", emoji: "🎧", quantity: 3, pool: "stamps", animation: "balls", sort: 2 },
+    { name: "參加獎 小熊玩偶", emoji: "🧸", quantity: 8, pool: "all", animation: "box", sort: 3 },
+  ]);
+}
+
+type PrizeSeed = Pick<typeof prizes.$inferInsert, "name" | "emoji" | "quantity" | "pool" | "animation" | "sort">;
+
+/** 示範獎項：該活動還沒有任何獎項時才建立 */
+async function ensurePrizes(db: Db, code: string, list: PrizeSeed[]) {
+  const event = (await db.select().from(events).where(eq(events.code, code)).limit(1))[0];
+  if (!event) return;
+  const has = await db.select({ id: prizes.id }).from(prizes).where(eq(prizes.eventId, event.id)).limit(1);
+  if (has[0]) return;
+  await db.insert(prizes).values(list.map((p) => ({ ...p, eventId: event.id })));
+  console.log(`✓ 建立 /e/${code} 示範獎項 ${list.length} 個`);
+}
+
+type Db = Awaited<ReturnType<typeof getDb>>;
+
+async function seedGala(db: Db, adminId: string) {
 
   const start = new Date();
   start.setHours(18, 30, 0, 0);
@@ -69,13 +99,14 @@ async function main() {
         endsAt: new Date(start.getTime() + 4 * 3600_000),
         themeColor: "#ff5a7a",
         checkinFields: DEFAULT_CHECKIN_FIELDS,
+        modules: { poll: true, quiz: true, draw: true, desk: true },
         stampGoal: 3,
         screenToken: randomToken(18),
-        createdBy: admin.id,
+        createdBy: adminId,
       })
       .returning()
   )[0];
-  await db.insert(eventMembers).values({ eventId: event.id, userId: admin.id, role: "owner" });
+  await db.insert(eventMembers).values({ eventId: event.id, userId: adminId, role: "owner" });
   await db.insert(eventState).values({ eventId: event.id, scene: { type: "checkin" } });
 
   const now = Date.now();
@@ -97,6 +128,89 @@ async function main() {
   console.log(`✓ 建立示範活動「${event.name}」與 ${NAMES.length} 位示範參與者`);
   console.log("  手機入口：/e/demo");
   console.log("  大螢幕：請登入後台 → 活動 → 開啟大螢幕");
+}
+
+const BOOTHS = [
+  { name: "AI 機器人體驗", emoji: "🤖", description: "和機器人比手畫腳" },
+  { name: "手作香氛蠟燭", emoji: "🕯️", description: "做一顆帶回家" },
+  { name: "飛鏢挑戰", emoji: "🎯", description: "三鏢定勝負" },
+  { name: "古早味童玩", emoji: "🪀", description: "陀螺、竹蜻蜓" },
+  { name: "珍奶補給站", emoji: "🧋", description: "現搖手搖飲" },
+  { name: "親子彩繪", emoji: "🎨", description: "臉部彩繪與塗鴉牆" },
+  { name: "綠色植栽", emoji: "🌱", description: "認養一盆小多肉" },
+  { name: "拍貼小站", emoji: "📸", description: "拍一張留念" },
+];
+
+/** 園遊會示範：/e/fair，含 8 個攤位與部分集章紀錄 */
+async function seedFair(db: Db, adminId: string) {
+  const existing = (await db.select().from(events).where(eq(events.code, "fair")).limit(1))[0];
+  if (existing && !reset) {
+    console.log("✓ 園遊會示範活動 /e/fair 已存在（加 --reset 可重建）");
+    return;
+  }
+  if (existing) await db.delete(events).where(eq(events.id, existing.id));
+  const start = new Date();
+  start.setHours(10, 0, 0, 0);
+  const event = (
+    await db
+      .insert(events)
+      .values({
+        code: "fair",
+        name: "好日子科技 春季家庭日",
+        tagline: "逛攤位、集印章、抽大獎！",
+        mode: "fair",
+        venue: "大佳河濱公園",
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 6 * 3600_000),
+        themeColor: "#1fbf9a",
+        checkinFields: DEFAULT_CHECKIN_FIELDS,
+        boothsEnabled: true,
+        modules: { poll: false, quiz: false, draw: true, desk: true },
+        stampGoal: 5,
+        screenToken: randomToken(18),
+        createdBy: adminId,
+      })
+      .returning()
+  )[0];
+  await db.insert(eventMembers).values({ eventId: event.id, userId: adminId, role: "owner" });
+  await db.insert(eventState).values({ eventId: event.id, scene: { type: "stamps" } });
+  const boothRows = await db
+    .insert(booths)
+    .values(
+      BOOTHS.map((b, i) => ({
+        eventId: event.id,
+        ...b,
+        verifyMode: (i % 3 === 2 ? "code" : "self") as "code" | "self",
+        publicCode: randomCode(8),
+        verifyCode: randomDigits(4),
+        sort: i,
+      })),
+    )
+    .returning({ id: booths.id });
+  const people = await db
+    .insert(participants)
+    .values(
+      NAMES.slice(0, 20).map((name, i) => {
+        const values = { name, employeeId: `F${2001 + i}` };
+        return {
+          eventId: event.id,
+          identityHash: identityHash(event.id, DEFAULT_CHECKIN_FIELDS, values),
+          displayName: name.slice(1),
+          avatar: AVATARS[(i * 5) % AVATARS.length],
+          fields: values,
+        };
+      }),
+    )
+    .returning({ id: participants.id });
+  // 熱門度遞減：前面的攤位比較多人逛
+  const rows = people.flatMap((p, pi) =>
+    boothRows
+      .filter((_, bi) => (pi * 7 + bi * 3) % 10 < 8 - bi)
+      .map((b) => ({ eventId: event.id, boothId: b.id, participantId: p.id, method: "self" as const })),
+  );
+  if (rows.length) await db.insert(stamps).values(rows);
+  console.log(`✓ 建立園遊會示範活動「${event.name}」：${BOOTHS.length} 個攤位、20 位參與者、${rows.length} 筆集章`);
+  console.log("  手機入口：/e/fair");
 }
 
 main()
