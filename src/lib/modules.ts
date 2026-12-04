@@ -4,9 +4,9 @@ import type { EventMode, EventModules } from "@/db/schema";
 export type ModuleKey = keyof EventModules | "booths";
 
 export const MODULE_DEFAULTS: Record<EventMode, Required<EventModules> & { booths: boolean }> = {
-  gala: { poll: true, quiz: true, booths: false, draw: true, desk: true, onsite: false },
-  forum: { poll: true, quiz: true, booths: false, draw: false, desk: false, onsite: true },
-  fair: { poll: false, quiz: false, booths: true, draw: true, desk: true, onsite: false },
+  gala: { poll: true, quiz: true, booths: false, draw: true, desk: true, onsite: false, reg: false },
+  forum: { poll: true, quiz: true, booths: false, draw: false, desk: true, onsite: true, reg: true },
+  fair: { poll: false, quiz: false, booths: true, draw: true, desk: true, onsite: false, reg: false },
 };
 
 export const MODULE_INFO: { key: ModuleKey; emoji: string; title: string; desc: string; soon?: boolean }[] = [
@@ -15,7 +15,8 @@ export const MODULE_INFO: { key: ModuleKey; emoji: string; title: string; desc: 
   { key: "booths", emoji: "🎪", title: "攤位集章", desc: "掃攤位 QR 集章，統計各攤參觀人數" },
   { key: "draw", emoji: "🎁", title: "抽獎", desc: "伺服器公正抽出，大螢幕三種動畫揭曉" },
   { key: "onsite", emoji: "📍", title: "現場自助報到", desc: "掃現場 QR、輸入報到碼即完成報到，不需排隊" },
-  { key: "desk", emoji: "📋", title: "現場報到／領獎", desc: "工作人員用平板掃描參加者 QR，核對報到與發獎" },
+  { key: "reg", emoji: "📝", title: "報名名單與會前提醒", desc: "同步 Google 試算表報名資料，寄送附個人 QR 的提醒信" },
+  { key: "desk", emoji: "📋", title: "現場報到／領獎", desc: "工作人員用平板掃描來賓的個人 QR，完成報到與發獎" },
 ];
 
 export function boothLabel(mode: EventMode) {

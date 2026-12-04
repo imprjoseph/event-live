@@ -2,8 +2,8 @@ import { NextRequest } from "next/server";
 import { lt, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { rateLimits, realtimeOutbox } from "@/db/schema";
-import { safeEqual } from "@/lib/crypto";
-import { err, handle, ok } from "@/lib/http";
+import { requireCron } from "@/lib/cron-auth";
+import { handle, ok } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
@@ -14,9 +14,7 @@ export const dynamic = "force-dynamic";
  * Vercel 會帶 Authorization: Bearer ${CRON_SECRET}；未設定 CRON_SECRET 時一律拒絕。
  */
 export const GET = handle(async (req: NextRequest) => {
-  const secret = process.env.CRON_SECRET;
-  const auth = req.headers.get("authorization") ?? "";
-  if (!secret || !safeEqual(auth, `Bearer ${secret}`)) throw err.auth("unauthorized");
+  requireCron(req);
 
   const db = await getDb();
   const dayAgo = new Date(Date.now() - 24 * 3600_000);

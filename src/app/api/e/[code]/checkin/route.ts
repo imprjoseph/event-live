@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "@/db";
-import { participants, roster } from "@/db/schema";
+import { participants, registrations, roster } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { verifyPassword } from "@/lib/auth";
 import { isValidAvatar } from "@/lib/avatars";
@@ -13,6 +13,7 @@ import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
 import { checkinCount, getEventByCode } from "@/server/events";
 import { insertParticipant } from "@/server/participants";
+import { linkRegistration } from "@/server/registrations";
 import { ONSITE_GUESS, SELF_CHECKIN, announceOnsite, selfVerify } from "@/server/onsite";
 
 export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[code]/checkin">) => {
@@ -62,12 +63,20 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   }
 
   if (event.requireRoster) {
-    const r = await db
-      .select({ id: roster.id })
-      .from(roster)
-      .where(and(eq(roster.eventId, event.id), eq(roster.identityHash, idHash)))
-      .limit(1);
-    if (!r[0]) throw err.forbidden("名單中找不到您的資料，請洽服務台");
+    // 只限已報名者：比對匯入的報名名單（舊版 roster 名單也接受）
+    const [reg, legacy] = await Promise.all([
+      db
+        .select({ id: registrations.id })
+        .from(registrations)
+        .where(and(eq(registrations.eventId, event.id), eq(registrations.identityHash, idHash)))
+        .limit(1),
+      db
+        .select({ id: roster.id })
+        .from(roster)
+        .where(and(eq(roster.eventId, event.id), eq(roster.identityHash, idHash)))
+        .limit(1),
+    ]);
+    if (!reg[0] && !legacy[0]) throw err.forbidden("報名名單中找不到您的資料，請確認姓名與手機和報名時相同，或洽服務台");
   }
 
   // 依唯一約束 (event_id, identity_hash) 防止重複簽到，並配發報到序號
@@ -90,6 +99,7 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
       count: n,
     });
     if (onsite && p.verifiedAt) await announceOnsite(event.id, p.id, p.verifiedAt);
+    if (event.modules.reg) await linkRegistration(event.id, p.id, idHash);
     return ok({ participantId: p.id, token, restored: false });
   }
 

@@ -88,6 +88,7 @@ const eventSchema = z.object({
   mod_draw: z.literal("on").optional(),
   mod_desk: z.literal("on").optional(),
   mod_onsite: z.literal("on").optional(),
+  mod_reg: z.literal("on").optional(),
   opt_org: z.literal("on").optional(),
   opt_title: z.literal("on").optional(),
   opt_email: z.literal("on").optional(),
@@ -98,7 +99,7 @@ const eventSchema = z.object({
 function modulesOf(input: z.infer<typeof eventSchema>) {
   return {
     boothsEnabled: input.mod_booths === "on",
-    modules: { poll: input.mod_poll === "on", quiz: input.mod_quiz === "on", draw: input.mod_draw === "on", desk: input.mod_desk === "on", onsite: input.mod_onsite === "on" },
+    modules: { poll: input.mod_poll === "on", quiz: input.mod_quiz === "on", draw: input.mod_draw === "on", desk: input.mod_desk === "on", onsite: input.mod_onsite === "on", reg: input.mod_reg === "on" },
   };
 }
 
@@ -167,6 +168,7 @@ export async function createEventAction(_: FormState, form: FormData): Promise<F
           stampGoal: input.stampGoal,
           ...modulesOf(input),
           onsiteCode: newOnsiteCode(),
+          regToken: randomToken(24),
           screenToken: randomToken(18),
           createdBy: admin.id,
         })

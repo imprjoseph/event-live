@@ -27,6 +27,8 @@ export type EventModules = {
   desk: boolean;
   /** 現場自助報到：掃現場 QR + 輸入報到碼。舊資料可能沒有這個鍵，視為 false */
   onsite?: boolean;
+  /** 報名名單（Google 試算表／CSV 匯入）與會前提醒 Email */
+  reg?: boolean;
 };
 export type DrawAnimation = "box" | "balls" | "slot";
 export type PrizePool = "all" | "verified" | "stamps";
@@ -107,6 +109,13 @@ export const events = pgTable("events", {
   onsiteCode: text("onsite_code"),
   /** true = 報到碼每 60 秒更換（只顯示在大螢幕／看板，防止場外轉傳） */
   onsiteRotating: boolean("onsite_rotating").notNull().default(false),
+  /** 報名資料同步（Google 試算表 Apps Script）用的 Bearer token */
+  regToken: text("reg_token"),
+  regSyncedAt: timestamp("reg_synced_at", { withTimezone: true }),
+  /** 會前提醒：off／d1（前一天早上 9 點）／d2（前兩天早上 9 點），以及附加訊息 */
+  reminderSchedule: text("reminder_schedule").$type<"off" | "d1" | "d2">().notNull().default("off"),
+  reminderNote: text("reminder_note").notNull().default(""),
+  reminderRunAt: timestamp("reminder_run_at", { withTimezone: true }),
   /** 集滿幾章取得抽獎資格 */
   stampGoal: integer("stamp_goal").notNull().default(3),
   /** 大螢幕唯讀 token */
@@ -166,6 +175,29 @@ export const roster = pgTable(
     teamId: uuid("team_id").references(() => teams.id, { onDelete: "set null" }),
   },
   (t) => [uniqueIndex("roster_event_identity_uq").on(t.eventId, t.identityHash)],
+);
+
+/** 報名名單：從報名系統匯入。報到（自助、掃個人 QR、線上簽到）時建立或連結參與者 */
+export const registrations = pgTable(
+  "registrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    /** 與參與者相同算法的身分雜湊，用來比對自助簽到者 */
+    identityHash: text("identity_hash").notNull(),
+    fields: jsonb("fields").$type<Record<string, string>>().notNull().default({}),
+    source: text("source").$type<"sheet" | "csv">().notNull(),
+    participantId: uuid("participant_id").references(() => participants.id, { onDelete: "set null" }),
+    reminderSentAt: timestamp("reminder_sent_at", { withTimezone: true }),
+    reminderClaimedAt: timestamp("reminder_claimed_at", { withTimezone: true }),
+    reminderError: text("reminder_error"),
+    reminderVia: text("reminder_via"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("registrations_event_identity_uq").on(t.eventId, t.identityHash), index("registrations_participant_idx").on(t.participantId)],
 );
 
 export const participants = pgTable(

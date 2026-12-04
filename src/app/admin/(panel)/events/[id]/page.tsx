@@ -79,7 +79,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
-      {(boothStats || event.modules.draw || event.modules.desk || event.modules.onsite) && (
+      {(boothStats || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
         <div className="grid gap-4 md:grid-cols-3">
           {boothStats && (
             <ModuleCard
@@ -106,6 +106,15 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               title="現場自助報到"
               desc="報到碼、會場 QR、報到碼看板與出席名單"
               bg="bg-pink-soft"
+            />
+          )}
+          {event.modules.reg && roleAtLeast(role, "admin") && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/registrations`}
+              emoji="📝"
+              title="報名名單與會前提醒"
+              desc="同步 Google 試算表、寄送含個人 QR 的提醒信"
+              bg="bg-grape-soft"
             />
           )}
           {event.modules.desk && (

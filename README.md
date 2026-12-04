@@ -89,7 +89,8 @@ npm run dev     # http://localhost:3000
 | 攤位集章 | 選用 | 選用（「設有展攤」） | ✓ |
 | 現場自助報到 | 選用 | ✓ | 選用 |
 | 抽獎 | ✓ | 選用 | ✓ |
-| 報到／領獎台 | ✓ | 選用 | ✓ |
+| 報到／領獎台 | ✓ | ✓ | ✓ |
+| 報名名單與會前提醒 | 選用 | ✓ | 選用 |
 | 投票、問答 | 開發中 | 開發中 | — |
 
 關閉的模組不會出現在手機首頁、大螢幕場景與後台，相關 API 也會拒絕請求。
@@ -116,6 +117,34 @@ npm run dev     # http://localhost:3000
 - **防弊**：QR 不含報到碼；同一人 10 分鐘內猜錯 6 次即鎖定（同一 IP 上限 60 次，會場 Wi-Fi 共用 IP 也不會誤鎖），達上限後即使輸入正確也不放行。報到時間只記第一次。
 - 自助報到與「報到／領獎台」寫入同一個「現場報到」狀態，所以抽獎的「僅限現場報到者」兩種方式都算。
 - 示範活動：<http://localhost:3000/e/forum/onsite>（`npm run seed` 建立，報到碼請到後台查看）。
+
+## 報名名單與會前提醒
+
+適合研討會：先從報名系統（Google 試算表／Google 表單）匯入名單，會前寄出含個人 QR 的提醒信，當天工作人員掃 QR 即完成報到。
+
+- **後台**：活動控制台 →「📝 報名名單與會前提醒」（含個資，限 admin 以上）。
+- **同步 Google 試算表**：後台提供已填好網址與金鑰的 Apps Script，貼到試算表的「擴充功能 → Apps Script」即可。
+  - 試算表選單會出現「HiLive → 同步全部報名資料」，可重複執行。
+  - 自動同步：觸發條件設 `onFormSubmit`（提交表單時），或 `syncAll`（時間驅動，每小時）。
+  - 標題列會自動對應：「姓名／中文姓名」「手機／聯絡電話」「Email／電子郵件地址」「單位／公司」「職稱」等；「緊急聯絡人」欄位不會被誤用。手機 `+886 9xx` 會轉成 `09xx`。
+  - 同一人（簽到必填欄位相同，例如姓名＋手機）重複報名只會有一筆，資料以最新為準。
+  - API：`POST /api/hooks/registrations/{活動ID}`，`Authorization: Bearer {同步金鑰}`。金鑰外洩時在後台「重新產生」，舊的立即失效。
+- **或上傳 CSV**（Excel 另存「CSV UTF-8」；Big5 也可）。
+- **個人報到 QR**：`HL2.{報名ID}.{HMAC}`，不含個資，竄改無效。來賓在提醒信或個人報到頁 `/e/{code}/t/{QR}` 出示。
+  - 工作人員在「報到／領獎台」掃描：自動建立參與者、配發序號、記錄現場報到。重複掃描不會重複建立。
+  - 報到台搜尋也會找到「已報名、尚未簽到」的人，可直接核對報到。
+  - 來賓也可以按「用這支手機參加活動互動」，不必再填資料；或照舊掃會場 QR 輸入報到碼。
+  - 本人先用手機簽到的話，系統會用姓名＋手機自動對上報名資料（以本人填的為準，補上空白欄位）。
+- **只允許報名者簽到**：勾選後，不在名單中的人無法簽到。
+- **會前提醒信**：內容含活動時間、地點、附加訊息、個人 QR 與報到頁連結。
+  - 自動寄送：活動前一天或前兩天，台灣時間早上 9:00（Vercel Cron 每天呼叫 `/api/cron/reminders`）。
+  - 手動：「寄測試信」與「立即寄送」（每次最多 150 封，沒寄完再按一次）。
+  - 不會重複寄：每封寄出前先在資料庫認領，多台伺服器或連按也只寄一次。收件地址錯誤的不再重試；暫時性錯誤 10 分鐘後的下一輪再試。名單中可以按「重寄」。
+- **寄信帳號（Gmail，依序備援）**：在環境變數設定 `SMTP_1_USER`／`SMTP_1_PASS`、`SMTP_2_…`、`SMTP_3_…`（最多 5 組），先用第 1 組。
+  - 某帳號達每日上限（Gmail 約 500 封／天）會暫停 24 小時並改用下一組；登入失敗暫停 1 小時；連線問題暫停 15 分鐘。後台顯示各帳號狀態。
+  - 密碼請用 Gmail「應用程式密碼」，不是登入密碼：Google 帳戶 →「安全性」→ 開啟「兩步驟驗證」→ 搜尋「應用程式密碼」→ 建立（名稱例如 HiLive）→ 複製 16 碼。
+  - 其他 SMTP 服務可另設 `SMTP_n_HOST`、`SMTP_n_PORT`。
+- 示範活動：`npm run seed -- --reset-forum` 會建立 24 位報名者（16 位已簽到、8 位未到）。
 
 ## 抽獎
 
@@ -162,7 +191,7 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 1. 建立 Supabase 專案，取得 Transaction pooler 連線字串（port 6543）填入 `DATABASE_URL`，Session 或 Direct 連線字串填入 `DATABASE_MIGRATE_URL`。
 2. 在本機執行 `npm run db:migrate` 與 `npm run seed`。
 3. `npx vercel login` → `npx vercel link`，在 Vercel 設定 Production 環境變數：
-   `APP_SECRET`（必須與本機相同，否則既有參加者的身分與通行 QR 會失效）、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`APP_URL`（正式網址）、`CRON_SECRET`（隨機字串）、`EVENT_TZ_OFFSET=+08:00`、`DATABASE_POOL_MAX=5`。
+   `APP_SECRET`（必須與本機相同，否則既有參加者的身分與通行 QR 會失效）、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`APP_URL`（正式網址）、`CRON_SECRET`（隨機字串）、`EVENT_TZ_OFFSET=+08:00`、`DATABASE_POOL_MAX=5`，以及寄信用的 `SMTP_1_USER`／`SMTP_1_PASS` 等。
 4. `npx vercel deploy --prod`。`vercel.json` 已指定 Singapore（`sin1`）機房，與 Supabase 同區，查詢延遲最低。`.vercelignore` 會排除本機資料庫與密碼檔。
 
 **多台伺服器的即時事件**：Vercel 會同時開多個 instance，記憶體事件匯流排無法跨機。偵測到 `VERCEL`（或設定 `REALTIME_OUTBOX=1`）時，`publish` 會寫入資料表 `realtime_outbox`，大螢幕的 SSE 每 0.7 秒讀取一次，並用 SSE `id` 續傳。每條連線約 4.5 分鐘主動重連一次，瀏覽器會帶 `Last-Event-ID`，不會漏訊息。

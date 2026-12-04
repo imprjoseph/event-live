@@ -5,7 +5,7 @@ import { hmac } from "./crypto";
 export function normalizeValue(type: CheckinField["type"], value: string): string {
   let v = value.normalize("NFKC").trim().replace(/\s+/g, " ");
   if (type === "email") v = v.toLowerCase();
-  if (type === "tel") v = v.replace(/\D/g, "");
+  if (type === "tel") v = normalizePhone(v);
   return v;
 }
 
@@ -15,4 +15,15 @@ export function identityHash(eventId: string, fields: CheckinField[], values: Re
   const keyFields = ids.length ? ids : fields.filter((f) => f.required);
   const parts = keyFields.map((f) => `${f.key}=${normalizeValue(f.type, values[f.key] ?? "").toLowerCase()}`);
   return hmac(`identity:${eventId}:${parts.join("|")}`);
+}
+
+/**
+ * 電話只留數字，並統一台灣手機格式：
+ * +886 912 345 678 → 0912345678；試算表吃掉開頭 0 的 912345678 → 0912345678
+ */
+export function normalizePhone(value: string): string {
+  let d = value.replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("8869")) d = `0${d.slice(3)}`;
+  if (d.length === 9 && d.startsWith("9")) d = `0${d}`;
+  return d;
 }

@@ -8,11 +8,14 @@ import { publish } from "@/lib/realtime";
 import { claimResult, parsePassCode } from "@/server/draw";
 import { deskPerson, deskSearch, verifyParticipant } from "@/server/desk";
 import { getEventById } from "@/server/events";
+import { onsiteCount } from "@/server/onsite";
+import { ensureParticipant, getRegistration, parseTicketCode } from "@/server/registrations";
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("scan"), pass: z.string().max(200), autoVerify: z.boolean().default(false) }),
   z.object({ action: z.literal("search"), q: z.string().max(40) }),
   z.object({ action: z.literal("verify"), participantId: z.uuid() }),
+  z.object({ action: z.literal("verify_reg"), registrationId: z.uuid() }),
   z.object({ action: z.literal("claim"), participantId: z.uuid(), resultId: z.uuid() }),
 ]);
 
@@ -34,18 +37,33 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/admi
   const actor = { type: "admin" as const, id: admin.id, name: admin.name };
   const ip = await clientIp();
 
+  // 報到後通知大螢幕更新人數
+  const announce = async () => {
+    if (event.modules.onsite) await publish(event.id, "onsite.verified", { count: await onsiteCount(event.id) });
+    else void publish(event.id, "event.updated", {});
+  };
+  // 報名者的個人 QR（提醒信）→ 依報名資料建立或取回參與者
+  const fromTicket = async (regId: string) => {
+    const reg = await getRegistration(event.id, regId);
+    if (!reg) throw err.notFound("這個報到 QR 不屬於本活動");
+    const { participant, created } = await ensureParticipant(event, reg);
+    if (created) await audit(event.id, actor, "desk.checkin_from_registration", { registrationId: reg.id, participantId: participant.id }, ip);
+    return participant.id;
+  };
+
   switch (body.action) {
     case "scan": {
-      const pid = parsePassCode(body.pass);
-      if (!pid) throw err.bad("這不是本系統的通行 QR，請參加者打開手機上的「我的通行 QR」", "bad_pass");
+      const regId = parseTicketCode(body.pass);
+      const pid = regId ? await fromTicket(regId) : parsePassCode(body.pass);
+      if (!pid) throw err.bad("這不是本系統的 QR，請來賓出示提醒信或手機上的個人 QR", "bad_pass");
       let person = await deskPerson(event.id, pid);
       if (!person) throw err.notFound("這個通行 QR 不屬於本活動");
       let justVerified = false;
       if (body.autoVerify && !person.verifiedAt) {
         await verifyParticipant(event.id, pid, admin.name);
         forgetParticipant(pid);
-        await audit(event.id, actor, "desk.verify", { participantId: pid, via: "scan" }, ip);
-        void publish(event.id, "event.updated", {});
+        await audit(event.id, actor, "desk.verify", { participantId: pid, via: regId ? "ticket" : "scan" }, ip);
+        await announce();
         person = await deskPerson(event.id, pid);
         justVerified = true;
       }
@@ -58,8 +76,16 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/admi
       if (!done) throw err.notFound("找不到參加者");
       forgetParticipant(body.participantId);
       await audit(event.id, actor, "desk.verify", { participantId: body.participantId, via: "manual" }, ip);
-      void publish(event.id, "event.updated", {});
+      await announce();
       return ok({ people: [await deskPerson(event.id, body.participantId)], justVerified: true });
+    }
+    case "verify_reg": {
+      const pid = await fromTicket(body.registrationId);
+      await verifyParticipant(event.id, pid, admin.name);
+      forgetParticipant(pid);
+      await audit(event.id, actor, "desk.verify", { participantId: pid, via: "registration" }, ip);
+      await announce();
+      return ok({ people: [await deskPerson(event.id, pid)], justVerified: true });
     }
     case "claim": {
       const person = await deskPerson(event.id, body.participantId);
