@@ -42,9 +42,9 @@ export function patchParticipantCache(id: string, patch: Partial<Me>) {
   if (hit) hit.row = { ...hit.row, ...patch };
 }
 
-async function loadParticipant(id: string): Promise<Me | null> {
+async function loadParticipant(id: string, fresh = false): Promise<Me | null> {
   const hit = meCache.get(id);
-  if (hit && Date.now() - hit.at < ME_TTL) return hit.row;
+  if (!fresh && hit && Date.now() - hit.at < ME_TTL) return hit.row;
   const db = await getDb();
   const rows = await db.select().from(participants).where(eq(participants.id, id)).limit(1);
   const row = rows[0] ?? null;
@@ -55,12 +55,15 @@ async function loadParticipant(id: string): Promise<Me | null> {
   return row;
 }
 
-/** 由 cookie（或 x-participant-token header，供 cookie 被清除時以 localStorage 備援）取得目前參與者 */
-export async function getMe(eventId: string, headerToken?: string | null): Promise<Me | null> {
+/**
+ * 由 cookie（或 x-participant-token header，供 cookie 被清除時以 localStorage 備援）取得目前參與者。
+ * fresh=true 略過快取：多台伺服器時，別台更新的狀態（例如剛完成報到）不會被本機快取蓋掉。
+ */
+export async function getMe(eventId: string, headerToken?: string | null, opts: { fresh?: boolean } = {}): Promise<Me | null> {
   const token = (await cookies()).get(participantCookie(eventId))?.value ?? headerToken ?? null;
   const parsed = parseSignedId(token);
   if (!parsed) return null;
-  const p = await loadParticipant(parsed.id);
+  const p = await loadParticipant(parsed.id, opts.fresh);
   if (!p || p.eventId !== eventId) return null;
   return verifySignedId(SCOPE, token, p.tokenVersion) ? p : null;
 }

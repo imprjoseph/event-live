@@ -1,0 +1,7 @@
+# 不上傳到 Vercel：本機資料庫、日誌、密碼檔與開發工具設定
+.data
+.claude
+.env
+.env.*
+!.env.example
+tsconfig.tsbuildinfo

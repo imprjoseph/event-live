@@ -9,6 +9,7 @@ import {
   primaryKey,
   uniqueIndex,
   index,
+  bigserial,
 } from "drizzle-orm/pg-core";
 
 /* ------------------------------------------------------------------ */
@@ -441,6 +442,23 @@ export const auditLogs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("audit_logs_event_idx").on(t.eventId, t.createdAt)],
+);
+
+/**
+ * 即時事件外送匣：多台伺服器（例如 Vercel）時，publish 寫入這裡，
+ * 大螢幕 SSE 依 id 遞增讀取，確保不同 instance 之間不漏訊息。保留約 1 天後由排程清除。
+ */
+export const realtimeOutbox = pgTable(
+  "realtime_outbox",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    eventId: uuid("event_id")
+      .notNull()
+      .references(() => events.id, { onDelete: "cascade" }),
+    msg: jsonb("msg").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("realtime_outbox_event_idx").on(t.eventId, t.id)],
 );
 
 export const rateLimits = pgTable("rate_limits", {
