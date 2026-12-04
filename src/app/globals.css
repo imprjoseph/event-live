@@ -1,26 +1,249 @@
 @import "tailwindcss";
 
+/* ================================================================
+   HiLive 設計系統：奶油底 + 糖果色 + 「貼紙感」粗框與立體陰影
+   ================================================================ */
+
+@theme {
+  --color-ink: #2b2140;
+  --color-ink-soft: #5b5270;
+  --color-cream: #fff7ec;
+  --color-paper: #ffffff;
+  --color-pink: #ff5a7a;
+  --color-pink-soft: #ffd6de;
+  --color-yellow: #ffc93c;
+  --color-yellow-soft: #fff0c2;
+  --color-mint: #1fbf9a;
+  --color-mint-soft: #ccf3e7;
+  --color-sky: #4d8dff;
+  --color-sky-soft: #dbe7ff;
+  --color-grape: #8b5cf6;
+  --color-grape-soft: #ece3ff;
+  --color-peach: #ff8f5a;
+  --color-line: #2b2140;
+
+  --font-sans: var(--font-round), "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
+  --font-display: var(--font-fredoka), var(--font-round), "PingFang TC", system-ui, sans-serif;
+
+  --radius-blob: 28px;
+
+  --animate-pop: pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-wiggle: wiggle 1.6s ease-in-out infinite;
+  --animate-rise: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-stamp: stamp 0.55s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --theme: #ff5a7a;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "palt";
+}
+
+/* 背景點點紋理 */
+.bg-dots {
+  background-color: var(--color-cream);
+  background-image: radial-gradient(rgb(43 33 64 / 0.07) 1.4px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+
+/* 貼紙卡片 */
+.sticker {
+  background: var(--color-paper);
+  border: 2.5px solid var(--color-line);
+  border-radius: var(--radius-blob);
+  box-shadow: 0 5px 0 var(--color-line);
+}
+
+/* 糖果按鈕 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  border: 2.5px solid var(--color-line);
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 0 var(--color-line);
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease,
+    filter 0.15s ease;
+  user-select: none;
+  cursor: pointer;
+}
+.btn:hover {
+  filter: brightness(1.04);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--color-line);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn:focus-visible,
+.focus-ring:focus-visible {
+  outline: 3px solid var(--color-sky);
+  outline-offset: 3px;
+}
+
+.input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 1rem;
+  border: 2.5px solid var(--color-line);
+  border-radius: 18px;
+  background: #fff;
+  font-size: 1.05rem;
+  font-weight: 600;
+  transition: box-shadow 0.15s ease;
+}
+.input::placeholder {
+  color: #a59fb3;
+  font-weight: 500;
+}
+.input:focus {
+  outline: none;
+  box-shadow: 0 0 0 4px rgb(77 141 255 / 0.35);
+}
+
+/* 標題底下的螢光筆 */
+.highlight {
+  background: linear-gradient(transparent 58%, var(--color-yellow) 58%, var(--color-yellow) 92%, transparent 92%);
+  padding: 0 0.15em;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.3) rotate(-8deg);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  50% {
+    transform: translateY(-14px) rotate(6deg);
+  }
+}
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+/* ---------- 抽獎動畫 ---------- */
+@keyframes box-shake {
+  0%, 100% { transform: rotate(0) translateY(0); }
+  20% { transform: rotate(-5deg) translateY(-6px); }
+  40% { transform: rotate(4deg) translateY(2px); }
+  60% { transform: rotate(-3deg) translateY(-4px); }
+  80% { transform: rotate(5deg) translateY(1px); }
+}
+@keyframes ticket-fly {
+  0% { transform: translate(0, 0) rotate(0) scale(0.4); opacity: 0; }
+  12% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(1); opacity: 0; }
+}
+@keyframes ball-bounce {
+  0% { transform: translate(var(--x1), var(--y1)); }
+  25% { transform: translate(var(--x2), var(--y2)); }
+  50% { transform: translate(var(--x3), var(--y3)); }
+  75% { transform: translate(var(--x4), var(--y4)); }
+  100% { transform: translate(var(--x1), var(--y1)); }
+}
+@keyframes ball-out {
+  0% { transform: translate(0, -60px) scale(0.6); }
+  45% { transform: translate(0, 120px) scale(1); }
+  65% { transform: translate(0, 90px) scale(1.05); }
+  100% { transform: translate(0, 120px) scale(1); }
+}
+@keyframes reel-spin {
+  from { transform: translateY(0); }
+  to { transform: translateY(var(--reel-end)); }
+}
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgb(255 201 60 / 0.6); }
+  50% { box-shadow: 0 0 0 28px rgb(255 201 60 / 0); }
+}
+@keyframes spin-slow {
+  to { transform: rotate(360deg); }
+}
+
+/* 蓋章：從上方重重落下 */
+@keyframes stamp {
+  0% {
+    transform: scale(2.6) rotate(-24deg);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(0.88) rotate(-10deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-10deg);
+    opacity: 1;
+  }
+}
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-10vh) rotate(0);
+  }
+  100% {
+    transform: translateY(110vh) rotate(720deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
