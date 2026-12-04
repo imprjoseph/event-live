@@ -4,8 +4,11 @@ import { getDb } from "@/db";
 import { drawResults, participants, prizes } from "@/db/schema";
 import { idHint } from "@/lib/mask";
 import { parseSeqQuery } from "@/lib/seq";
+import { searchUnlinkedRegistrations } from "./registrations";
 
 export type DeskPerson = {
+  /** participant＝已簽到的參與者；registration＝已報名但尚未簽到（id 為報名 ID） */
+  kind: "participant" | "registration";
   id: string;
   name: string;
   displayName: string;
@@ -39,6 +42,7 @@ export async function deskPerson(eventId: string, participantId: string): Promis
     .where(and(eq(drawResults.participantId, p.id), ne(drawResults.status, "revoked")))
     .orderBy(asc(prizes.sort), asc(drawResults.createdAt));
   return {
+    kind: "participant",
     id: p.id,
     name: p.fields.name ?? p.fields.nickname ?? p.displayName,
     displayName: p.displayName,
@@ -80,8 +84,25 @@ export async function deskSearch(eventId: string, q: string): Promise<DeskPerson
       ),
     )
     .limit(8);
-  const out = await Promise.all(rows.map((r) => deskPerson(eventId, r.id)));
-  return out.filter((p): p is DeskPerson => !!p);
+  const out = (await Promise.all(rows.map((r) => deskPerson(eventId, r.id)))).filter((p): p is DeskPerson => !!p);
+  // 已報名但還沒簽到的人也要找得到（工作人員可直接幫他完成報到）
+  const regs = await searchUnlinkedRegistrations(eventId, term, 8 - Math.min(out.length, 6));
+  return [...out, ...regs.map(regPerson)];
+}
+
+export function regPerson(r: { id: string; fields: Record<string, string> }): DeskPerson {
+  return {
+    kind: "registration",
+    id: r.id,
+    name: r.fields.name ?? r.fields.nickname ?? "來賓",
+    displayName: r.fields.name ?? "",
+    avatar: "📝",
+    idHint: [idHint(r.fields), r.fields.org].filter(Boolean).join("・"),
+    seq: null,
+    verifiedAt: null,
+    verifiedBy: null,
+    wins: [],
+  };
 }
 
 /** 現場報到：重複掃描不會覆蓋第一次的時間 */

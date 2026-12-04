@@ -10,7 +10,7 @@ config();
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, stamps, type CheckinField } from "../src/db/schema";
+import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, registrations, stamps, type CheckinField } from "../src/db/schema";
 import bcrypt from "bcryptjs";
 import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
@@ -252,8 +252,9 @@ async function seedForum(db: Db, adminId: string) {
         endsAt: new Date(start.getTime() + 7 * 3600_000),
         themeColor: "#4f7cff",
         checkinFields: FORUM_FIELDS,
-        modules: { poll: true, quiz: true, draw: false, desk: false, onsite: true },
+        modules: { poll: true, quiz: true, draw: false, desk: true, onsite: true, reg: true },
         onsiteCode: newOnsiteCode(),
+        regToken: randomToken(24),
         screenToken: randomToken(18),
         createdBy: adminId,
       })
@@ -263,16 +264,19 @@ async function seedForum(db: Db, adminId: string) {
   await db.insert(eventState).values({ eventId: event.id, scene: { type: "checkin" } });
   const now = Date.now();
   const list = NAMES.slice(0, 16);
-  await db.insert(participants).values(
-    list.map((name, i) => {
-      // 示範資料：0900 開頭為測試用號碼，Email 只有部分人填寫
-      const values: Record<string, string> = {
-        name,
-        phone: `0900${String(100001 + i * 37).slice(-6)}`,
-        org: ORGS[i % ORGS.length],
-        title: TITLES[(i * 3) % TITLES.length],
-        ...(i % 3 === 0 ? { email: `guest${i + 1}@example.com` } : {}),
-      };
+  // 示範資料：0900 開頭為測試用號碼，Email 只有部分人填寫；後 8 位只有報名、尚未簽到
+  const people: Record<string, string>[] = NAMES.slice(0, 24).map((name, i) => ({
+    name,
+    phone: `0900${String(100001 + i * 37).slice(-6)}`,
+    org: ORGS[i % ORGS.length],
+    title: TITLES[(i * 3) % TITLES.length],
+    ...(i % 3 === 0 || i >= 16 ? { email: `guest${i + 1}@example.com` } : {}),
+  }));
+  const inserted = await db
+    .insert(participants)
+    .values(
+      list.map((name, i) => {
+      const values = people[i];
       const at = new Date(now - (list.length - i) * 63_000);
       return {
         eventId: event.id,
@@ -286,9 +290,22 @@ async function seedForum(db: Db, adminId: string) {
         verifiedAt: i < 11 ? at : null,
         verifiedBy: i < 11 ? (i % 4 === 3 ? "示範工作人員" : "自助報到") : null,
       };
-    }),
+      }),
+    )
+    .returning({ id: participants.id, fields: participants.fields });
+  const pidByName = new Map(inserted.map((p) => [p.fields.name, p.id]));
+  await db.insert(registrations).values(
+    people.map((values, i) => ({
+      eventId: event.id,
+      identityHash: identityHash(event.id, FORUM_FIELDS, values),
+      fields: values,
+      source: "csv" as const,
+      participantId: pidByName.get(values.name) ?? null,
+      reminderSentAt: values.email && i < 16 ? new Date(now - 86_400_000) : null,
+      reminderVia: values.email && i < 16 ? "示範" : null,
+    })),
   );
-  console.log(`✓ 建立研討會示範活動「${event.name}」：${list.length} 位參與者，11 位已現場報到`);
+  console.log(`✓ 建立研討會示範活動「${event.name}」：${list.length} 位參與者，11 位已現場報到，報名 ${people.length} 人`);
   console.log("  現場報到入口：/e/forum/onsite（報到碼請到後台 → 現場自助報到查看）");
 }
 

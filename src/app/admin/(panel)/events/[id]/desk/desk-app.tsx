@@ -94,7 +94,7 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
   }
 
   async function verify(p: DeskPerson) {
-    const r = await call({ action: "verify", participantId: p.id });
+    const r = await call(p.kind === "registration" ? { action: "verify_reg", registrationId: p.id } : { action: "verify", participantId: p.id });
     if (!r.ok) return setFlash({ tone: "err", title: r.error.message });
     setPeople(r.data.people);
     beep(true);
@@ -169,8 +169,9 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
                 <p className="font-semibold text-ink-soft">
                   {p.seq ? `${fmtSeq(p.seq)}・` : ""}
                   {p.idHint}
-                  {p.displayName !== p.name && `・暱稱 ${p.displayName}`}
+                  {p.kind === "participant" && p.displayName !== p.name && `・暱稱 ${p.displayName}`}
                 </p>
+                {p.kind === "registration" && <Badge tone="white">📝 已報名・尚未簽到</Badge>}
               </div>
               {p.verifiedAt ? (
                 <Badge tone="mint">✓ 已報到 {fmt(p.verifiedAt)}</Badge>
@@ -180,7 +181,7 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
                 </Button>
               )}
             </div>
-            {drawEnabled && (
+            {drawEnabled && p.kind === "participant" && (
               <div>
                 <h3 className="mb-2 text-sm font-black text-ink-soft">中獎紀錄</h3>
                 {p.wins.length === 0 ? (
@@ -329,7 +330,7 @@ function Scanner({ onCode, paused }: { onCode: (code: string) => void; paused: b
           <div className="absolute inset-0 grid place-items-center p-6 text-center text-white">
             <div>
               <p className="text-6xl">📷</p>
-              <p className="mt-3 text-lg font-bold">掃描參加者手機上的「我的通行 QR」</p>
+              <p className="mt-3 text-lg font-bold">掃描來賓的提醒信 QR 或手機上的「我的通行 QR」</p>
               {error && <p className="mt-3 rounded-2xl bg-pink px-4 py-2 font-bold">{error}</p>}
             </div>
           </div>
