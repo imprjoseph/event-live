@@ -32,6 +32,16 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
     }
   }, [code, token]);
 
+  /* 動態報到碼：到期時重抓快照取得新碼（只在簽到牆畫面） */
+  const onsiteExpires = snap.scene.type === "checkin" ? snap.onsite?.expiresAt : null;
+  const onsiteServerTime = snap.onsite?.serverTime ?? 0;
+  useEffect(() => {
+    if (!onsiteExpires) return;
+    // 以伺服器時間計算剩餘秒數，避免大螢幕電腦時鐘不準
+    const t = setTimeout(refresh, Math.max(500, onsiteExpires - onsiteServerTime + 200));
+    return () => clearTimeout(t);
+  }, [onsiteExpires, onsiteServerTime, refresh]);
+
   /* SSE 即時事件；斷線自動重連並補抓 snapshot。SSE 失敗時每 5 秒輪詢備援。 */
   useEffect(() => {
     let es: EventSource | null = null;
@@ -95,6 +105,9 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr }: Props) 
           }
           case "draw.revoked":
             refresh();
+            break;
+          case "onsite.verified":
+            setSnap((s) => (s.onsite ? { ...s, onsite: { ...s.onsite, verified: Math.max(s.onsite.verified, msg.payload.count) } } : s));
             break;
           case "event.updated":
             refresh();
@@ -290,14 +303,46 @@ function SceneView(props: {
   }
 }
 
-function JoinPanel({ joinUrl, qr, size = 360 }: { joinUrl: string; qr: string; size?: number }) {
+function JoinPanel({ joinUrl, qr, size = 360, label = "📱 掃碼立即加入" }: { joinUrl: string; qr: string; size?: number; label?: string }) {
   return (
     <div className="flex flex-col items-center">
       <div className="rounded-[36px] border-[5px] border-[#1c1530] bg-white p-5 shadow-[0_10px_0_#1c1530]">
         <div style={{ width: size, height: size }} className="[&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
       </div>
-      <p className="mt-6 text-[30px] font-black">📱 掃碼立即加入</p>
+      <p className="mt-6 text-[30px] font-black">{label}</p>
       <p className="mt-1 font-display text-xl text-white/60">{joinUrl.replace(/^https?:\/\//, "")}</p>
+    </div>
+  );
+}
+
+/** 簽到牆上的報到碼。動態碼顯示倒數條，到期由上層重抓快照換新碼 */
+function OnsiteCodeCard({ code, expiresAt, serverTime }: { code: string; expiresAt: number | null; serverTime: number }) {
+  const [now, setNow] = useState(serverTime);
+  useEffect(() => {
+    if (!expiresAt) return;
+    const base = Date.now();
+    const t = setInterval(() => setNow(serverTime + (Date.now() - base)), 250);
+    return () => clearInterval(t);
+  }, [expiresAt, serverTime]);
+  const left = expiresAt ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : null;
+  return (
+    <div className="mt-6 w-full rounded-[32px] border-[5px] border-[#1c1530] bg-pink px-6 py-4 text-center shadow-[0_8px_0_#1c1530]">
+      <p className="text-[26px] font-black">📍 現場報到碼</p>
+      <div className="mt-2 flex justify-center gap-3">
+        {code.split("").map((d, i) => (
+          <span
+            key={`${code}-${i}`}
+            className="grid h-[110px] w-[84px] place-items-center rounded-[22px] border-[4px] border-[#1c1530] bg-white font-display text-[80px] font-bold text-ink animate-pop"
+          >
+            {d}
+          </span>
+        ))}
+      </div>
+      {left !== null && (
+        <div className="mx-auto mt-3 h-4 max-w-[360px] overflow-hidden rounded-full border-[3px] border-[#1c1530] bg-white/40">
+          <div className="h-full bg-yellow transition-[width] duration-200 ease-linear" style={{ width: `${(left / 60) * 100}%` }} />
+        </div>
+      )}
     </div>
   );
 }
@@ -307,15 +352,40 @@ function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh
   return (
     <>
       <section className="absolute left-16 top-[150px] flex w-[520px] flex-col items-center">
-        <div className="w-full rounded-[36px] border-[5px] border-[#1c1530] bg-yellow px-8 py-6 text-center text-ink shadow-[0_10px_0_#1c1530]">
-          <p className="text-[28px] font-black">已簽到人數</p>
-          <p className="font-display text-[150px] font-bold leading-none tracking-tight">
-            <CountUp value={snap.count} />
-          </p>
-        </div>
-        <div className="mt-10">
-          <JoinPanel joinUrl={joinUrl} qr={qr} size={300} />
-        </div>
+        {snap.onsite ? (
+          <>
+            <div className="flex w-full gap-4">
+              <div className="flex-1 rounded-[32px] border-[5px] border-[#1c1530] bg-yellow px-5 py-4 text-center text-ink shadow-[0_8px_0_#1c1530]">
+                <p className="text-[24px] font-black">現場報到</p>
+                <p className="font-display text-[96px] font-bold leading-none tracking-tight">
+                  <CountUp value={snap.onsite.verified} />
+                </p>
+              </div>
+              <div className="flex-1 rounded-[32px] border-[5px] border-[#1c1530] bg-white px-5 py-4 text-center text-ink shadow-[0_8px_0_#1c1530]">
+                <p className="text-[24px] font-black">已簽到</p>
+                <p className="font-display text-[96px] font-bold leading-none tracking-tight">
+                  <CountUp value={snap.count} />
+                </p>
+              </div>
+            </div>
+            <OnsiteCodeCard code={snap.onsite.code} expiresAt={snap.onsite.expiresAt} serverTime={snap.onsite.serverTime} />
+            <div className="mt-7">
+              <JoinPanel joinUrl={joinUrl} qr={qr} size={230} label="📱 掃碼輸入報到碼" />
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="w-full rounded-[36px] border-[5px] border-[#1c1530] bg-yellow px-8 py-6 text-center text-ink shadow-[0_10px_0_#1c1530]">
+              <p className="text-[28px] font-black">已簽到人數</p>
+              <p className="font-display text-[150px] font-bold leading-none tracking-tight">
+                <CountUp value={snap.count} />
+              </p>
+            </div>
+            <div className="mt-10">
+              <JoinPanel joinUrl={joinUrl} qr={qr} size={300} />
+            </div>
+          </>
+        )}
       </section>
 
       <section className="absolute left-[640px] right-16 top-[150px] h-[770px] overflow-hidden rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-8">

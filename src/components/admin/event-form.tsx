@@ -122,7 +122,7 @@ export default function EventForm({
         <p className="mb-3 text-sm font-semibold text-ink-soft">勾選這場活動要用的功能；未勾選的功能不會出現在參加者手機與主持人控制台。</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {MODULE_INFO.map((m) => {
-            const on = mods[m.key];
+            const on = !!mods[m.key];
             return (
               <label
                 key={m.key}

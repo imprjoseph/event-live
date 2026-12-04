@@ -8,9 +8,11 @@ import { isValidAvatar } from "@/lib/avatars";
 import { checkinBodySchema, validateCheckinFields } from "@/lib/checkin-validate";
 import { clientIp, err, handle, ok, readJson } from "@/lib/http";
 import { getMe, identityHash, participantToken, setParticipantCookie } from "@/lib/participant";
-import { rateLimit } from "@/lib/ratelimit";
+import { checkOnsiteCode } from "@/lib/onsite-code";
+import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
 import { checkinCount, getEventByCode } from "@/server/events";
+import { ONSITE_GUESS, SELF_CHECKIN, announceOnsite, selfVerify } from "@/server/onsite";
 
 export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[code]/checkin">) => {
   const { code } = await ctx.params;
@@ -44,6 +46,20 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   const idHash = identityHash(event.id, event.checkinFields, v.values);
   const db = await getDb();
 
+  // 現場報到頁：簽到與報到一次完成。報到碼錯誤時不建立資料，讓使用者修正後重送
+  const onsite = !!body.onsiteCode;
+  if (onsite) {
+    if (!event.modules.onsite) throw err.bad("此活動未開放現場自助報到", "onsite_disabled");
+    const { perKey, perIp, windowSec } = ONSITE_GUESS;
+    await assertUnderLimit(`onsite:guess:id:${idHash}`, perKey, windowSec);
+    await assertUnderLimit(`onsite:guess:ip:${ip}`, perIp, windowSec);
+    if (!checkOnsiteCode(event, body.onsiteCode!)) {
+      await rateLimit(`onsite:guess:id:${idHash}`, perKey, windowSec);
+      await rateLimit(`onsite:guess:ip:${ip}`, perIp, windowSec);
+      throw err.bad("報到碼不正確，請看大螢幕或現場公告的報到碼", "wrong_onsite_code");
+    }
+  }
+
   if (event.requireRoster) {
     const r = await db
       .select({ id: roster.id })
@@ -62,6 +78,7 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
       displayName: body.displayName,
       avatar: body.avatar,
       fields: v.values,
+      ...(onsite ? { verifiedAt: new Date(), verifiedBy: SELF_CHECKIN } : {}),
     })
     .onConflictDoNothing({ target: [participants.eventId, participants.identityHash] })
     .returning();
@@ -75,6 +92,7 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
       participant: { id: p.id, name: p.displayName, avatar: p.avatar, at: p.checkedInAt.getTime() },
       count: n,
     });
+    if (onsite && p.verifiedAt) await announceOnsite(event.id, p.id, p.verifiedAt);
     return ok({ participantId: p.id, token, restored: false });
   }
 
@@ -91,5 +109,9 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   const token = participantToken(existing);
   await setParticipantCookie(event.id, token);
   await audit(event.id, { type: "participant", id: existing.id, name: existing.displayName }, "participant.restore", {}, ip);
+  if (onsite) {
+    const r = await selfVerify(event.id, existing.id);
+    if (r?.isNew) await announceOnsite(event.id, existing.id, r.verifiedAt);
+  }
   return ok({ participantId: existing.id, token, restored: true });
 });

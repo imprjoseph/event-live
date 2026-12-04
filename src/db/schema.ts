@@ -19,7 +19,14 @@ export type EventMode = "gala" | "forum" | "fair";
 export type MemberRole = "owner" | "admin" | "host" | "staff";
 
 /** 可選模組：每個活動各自開關（攤位集章使用 events.booths_enabled） */
-export type EventModules = { poll: boolean; quiz: boolean; draw: boolean; desk: boolean };
+export type EventModules = {
+  poll: boolean;
+  quiz: boolean;
+  draw: boolean;
+  desk: boolean;
+  /** 現場自助報到：掃現場 QR + 輸入報到碼。舊資料可能沒有這個鍵，視為 false */
+  onsite?: boolean;
+};
 export type DrawAnimation = "box" | "balls" | "slot";
 export type PrizePool = "all" | "verified" | "stamps";
 
@@ -95,6 +102,10 @@ export const events = pgTable("events", {
   boothsEnabled: boolean("booths_enabled").notNull().default(false),
   /** 投票、問答、抽獎、現場報到/領獎是否啟用 */
   modules: jsonb("modules").$type<EventModules>().notNull().default({ poll: true, quiz: true, draw: true, desk: false }),
+  /** 現場自助報到碼的種子（4 位數）。固定模式時就是報到碼；動態模式時用來衍生每分鐘更換的碼 */
+  onsiteCode: text("onsite_code"),
+  /** true = 報到碼每 60 秒更換（只顯示在大螢幕／看板，防止場外轉傳） */
+  onsiteRotating: boolean("onsite_rotating").notNull().default(false),
   /** 集滿幾章取得抽獎資格 */
   stampGoal: integer("stamp_goal").notNull().default(3),
   /** 大螢幕唯讀 token */

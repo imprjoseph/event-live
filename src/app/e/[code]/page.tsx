@@ -14,10 +14,10 @@ export default async function EntryPage({ params, searchParams }: PageProps<"/e/
   const { code } = await params;
   const event = await getEventByCode(code);
   if (!event) notFound();
-  // 只允許導回本活動的攤位頁，避免被當成任意跳轉
+  // 只允許導回本活動的攤位頁或現場報到頁，避免被當成任意跳轉
   const rawNext = (await searchParams).next;
   const next =
-    typeof rawNext === "string" && new RegExp(`^/e/${event.code}/b/[a-z0-9]{4,16}$`).test(rawNext) ? rawNext : null;
+    typeof rawNext === "string" && new RegExp(`^/e/${event.code}/(b/[a-z0-9]{4,16}|onsite)$`).test(rawNext) ? rawNext : null;
   if (await getMe(event.id)) redirect(next ?? `/e/${event.code}/home`);
 
   const dateText = event.startsAt

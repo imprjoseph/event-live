@@ -1,5 +1,6 @@
 "use server";
 
+import { newOnsiteCode } from "@/lib/onsite-code";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
@@ -86,6 +87,7 @@ const eventSchema = z.object({
   mod_quiz: z.literal("on").optional(),
   mod_draw: z.literal("on").optional(),
   mod_desk: z.literal("on").optional(),
+  mod_onsite: z.literal("on").optional(),
   identityMode: z.enum(["name_employee", "name_phone", "name_email", "nickname"]).default("name_employee"),
   status: z.enum(["draft", "live", "ended"]).optional(),
 });
@@ -93,7 +95,7 @@ const eventSchema = z.object({
 function modulesOf(input: z.infer<typeof eventSchema>) {
   return {
     boothsEnabled: input.mod_booths === "on",
-    modules: { poll: input.mod_poll === "on", quiz: input.mod_quiz === "on", draw: input.mod_draw === "on", desk: input.mod_desk === "on" },
+    modules: { poll: input.mod_poll === "on", quiz: input.mod_quiz === "on", draw: input.mod_draw === "on", desk: input.mod_desk === "on", onsite: input.mod_onsite === "on" },
   };
 }
 
@@ -150,6 +152,7 @@ export async function createEventAction(_: FormState, form: FormData): Promise<F
           checkinFields: fieldsFor(input.identityMode),
           stampGoal: input.stampGoal,
           ...modulesOf(input),
+          onsiteCode: newOnsiteCode(),
           screenToken: randomToken(18),
           createdBy: admin.id,
         })

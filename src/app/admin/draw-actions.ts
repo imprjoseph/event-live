@@ -1,5 +1,6 @@
 "use server";
 
+import { hasOnsiteCheckin } from "@/lib/modules";
 import { revalidatePath } from "next/cache";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -55,7 +56,7 @@ export async function createPrizeAction(eventId: string, _: FormState, form: For
     const { admin } = await requireEventRole(eventId, "admin");
     const event = await loadEvent(eventId);
     const input = prizeSchema.parse(Object.fromEntries(form));
-    if (input.pool === "verified" && !event.modules.desk) return { error: "要限定「現場報到者」，請先開啟「現場報到／領獎」模組" };
+    if (input.pool === "verified" && !hasOnsiteCheckin(event.modules)) return { error: "要限定「現場報到者」，請先開啟「現場自助報到」或「現場報到／領獎」模組" };
     if (input.pool === "stamps" && !event.boothsEnabled) return { error: "要限定「集章達標者」，請先開啟攤位集章" };
     const db = await getDb();
     const row = (await db.insert(prizes).values({ eventId, ...prizeValues(input) }).returning({ id: prizes.id }))[0];
@@ -72,7 +73,7 @@ export async function updatePrizeAction(eventId: string, prizeId: string, _: For
     const { admin } = await requireEventRole(eventId, "admin");
     const event = await loadEvent(eventId);
     const input = prizeSchema.parse(Object.fromEntries(form));
-    if (input.pool === "verified" && !event.modules.desk) return { error: "要限定「現場報到者」，請先開啟「現場報到／領獎」模組" };
+    if (input.pool === "verified" && !hasOnsiteCheckin(event.modules)) return { error: "要限定「現場報到者」，請先開啟「現場自助報到」或「現場報到／領獎」模組" };
     if (input.pool === "stamps" && !event.boothsEnabled) return { error: "要限定「集章達標者」，請先開啟攤位集章" };
     const db = await getDb();
     const won = await db

@@ -76,6 +76,7 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
                 <Badge tone="yellow">
                   第 <span className="font-display">{rank}</span> 位
                 </Badge>
+                {event.modules.onsite && me.verifiedAt && <Badge tone="sky">📍 已現場報到</Badge>}
               </div>
             </div>
           </div>
@@ -85,6 +86,24 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
             </p>
           )}
         </section>
+
+        {event.modules.onsite && !me.verifiedAt && event.status !== "ended" && (
+          <Link
+            href={`/e/${event.code}/onsite`}
+            className="sticker focus-ring flex items-center gap-4 bg-sky-soft p-4 transition-transform hover:-translate-y-0.5 animate-rise"
+          >
+            <span className="text-4xl" aria-hidden>
+              📍
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-black">到場了嗎？完成現場報到</span>
+              <span className="text-sm font-semibold text-ink-soft">輸入大螢幕上的 4 位數報到碼</span>
+            </span>
+            <span className="text-2xl font-black" aria-hidden>
+              →
+            </span>
+          </Link>
+        )}
 
         <LiveBanner code={event.code} initialScene={state.scene} initialVersion={state.version} initialWins={wins} />
 

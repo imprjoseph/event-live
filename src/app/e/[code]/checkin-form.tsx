@@ -7,18 +7,27 @@ import { Alert, Avatar, Button, Field, cx } from "@/components/ui";
 import { AVATARS, avatarBg } from "@/lib/avatars";
 import { validateCheckinFields } from "@/lib/checkin-validate";
 import { api, loadToken, saveToken } from "@/lib/client-fetch";
+import { OnsiteCodeInput } from "@/components/onsite-code-input";
 
 const noopSubscribe = () => () => {};
 
-type Props = { code: string; fields: CheckinField[]; needsPassword: boolean; next?: string | null };
+type Props = {
+  code: string;
+  fields: CheckinField[];
+  needsPassword: boolean;
+  next?: string | null;
+  /** 現場報到頁：多一個報到碼欄位，簽到與現場報到一次完成 */
+  onsite?: boolean;
+};
 
-export default function CheckinForm({ code, fields, needsPassword, next }: Props) {
+export default function CheckinForm({ code, fields, needsPassword, next, onsite }: Props) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>({});
   const [displayName, setDisplayName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
   const [avatar, setAvatar] = useState<string>(() => AVATARS[Math.floor(Math.random() * 8)]);
   const [password, setPassword] = useState("");
+  const [onsiteCode, setOnsiteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -47,6 +56,11 @@ export default function CheckinForm({ code, fields, needsPassword, next }: Props
     e.preventDefault();
     if (inflight.current) return; // 防止連點重複送出
     setError(null);
+    if (onsite && !/^\d{4}$/.test(onsiteCode)) {
+      setError("請輸入 4 位數字報到碼");
+      document.getElementById("f-onsite")?.focus();
+      return;
+    }
     const v = validateCheckinFields(fields, values);
     if (!v.ok) {
       setError(v.message);
@@ -63,7 +77,7 @@ export default function CheckinForm({ code, fields, needsPassword, next }: Props
     const res = await api<{ token: string; restored: boolean }>(`/api/e/${code}/checkin`, {
       method: "POST",
       code,
-      body: JSON.stringify({ fields: v.values, displayName: shownName.trim(), avatar, password: password || undefined }),
+      body: JSON.stringify({ fields: v.values, displayName: shownName.trim(), avatar, password: password || undefined, onsiteCode: onsite ? onsiteCode : undefined }),
     });
     if (res.ok) {
       saveToken(code, res.data.token);
@@ -73,6 +87,10 @@ export default function CheckinForm({ code, fields, needsPassword, next }: Props
     inflight.current = false;
     setBusy(false);
     setError(res.error.message);
+    if (res.error.code === "wrong_onsite_code") {
+      setOnsiteCode("");
+      document.getElementById("f-onsite")?.focus();
+    }
   }
 
   if (restoring) {
@@ -86,6 +104,16 @@ export default function CheckinForm({ code, fields, needsPassword, next }: Props
 
   return (
     <form onSubmit={submit} className="sticker space-y-5 p-5 animate-rise" noValidate>
+      {onsite && (
+        <div className="rounded-3xl border-[2.5px] border-ink bg-sky-soft p-4">
+          <label htmlFor="f-onsite" className="block text-lg font-black">
+            📍 現場報到碼
+          </label>
+          <p className="text-sm font-semibold text-ink-soft">請看大螢幕或現場公告的 4 位數字</p>
+          <OnsiteCodeInput id="f-onsite" value={onsiteCode} onChange={setOnsiteCode} className="mt-3" />
+        </div>
+      )}
+
       <div className="flex items-center gap-3">
         <span className="grid h-10 w-10 place-items-center rounded-full border-[2.5px] border-ink bg-yellow text-lg font-black">1</span>
         <h2 className="text-xl font-black">
@@ -174,7 +202,7 @@ export default function CheckinForm({ code, fields, needsPassword, next }: Props
       {error && <Alert>{error}</Alert>}
 
       <Button type="submit" block size="lg" disabled={busy}>
-        {busy ? "簽到中…" : "完成簽到 🎉"}
+        {busy ? "簽到中…" : onsite ? "完成報到 📍" : "完成簽到 🎉"}
       </Button>
     </form>
   );

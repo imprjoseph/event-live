@@ -99,7 +99,15 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
             {needVerify && (
               <p className="flex items-center justify-between gap-3 font-bold">
                 <span>📋 {POOL_LABEL.verified}獎項</span>
-                {me.verifiedAt ? <Badge tone="mint">✓ 符合</Badge> : <Badge tone="pink">請到報到處掃碼</Badge>}
+                {me.verifiedAt ? (
+                  <Badge tone="mint">✓ 符合</Badge>
+                ) : event.modules.onsite ? (
+                  <Link href={`/e/${event.code}/onsite`}>
+                    <Badge tone="pink">前往現場報到 →</Badge>
+                  </Link>
+                ) : (
+                  <Badge tone="pink">請到報到處掃碼</Badge>
+                )}
               </p>
             )}
             {needStamps && (

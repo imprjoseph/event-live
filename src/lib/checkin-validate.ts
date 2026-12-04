@@ -28,6 +28,8 @@ export const checkinBodySchema = z.object({
   displayName: z.string().trim().min(1, "請輸入顯示名稱").max(16, "顯示名稱最多 16 字"),
   avatar: z.string().min(1).max(8),
   password: z.string().max(64).optional(),
+  /** 從現場報到頁送出時一併帶入的 4 位數報到碼 */
+  onsiteCode: z.string().trim().regex(/^\d{4}$/, "請輸入 4 位數字報到碼").optional(),
 });
 
 export const DEFAULT_CHECKIN_FIELDS: CheckinField[] = [

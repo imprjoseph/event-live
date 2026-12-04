@@ -11,7 +11,8 @@ export type RealtimeMessage =
   | Msg<"leaderboard.updated", Record<string, never>>
   | Msg<"stamp.awarded", { boothId: string; completed: boolean }>
   | Msg<"draw.result", { prizeId: string; drawId: string }>
-  | Msg<"draw.revoked", { prizeId: string }>;
+  | Msg<"draw.revoked", { prizeId: string }>
+  | Msg<"onsite.verified", { count: number }>;
 
 type Msg<T extends string, P> = { type: T; v: number; ts: number; payload: P };
 

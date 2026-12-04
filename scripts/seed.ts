@@ -16,6 +16,7 @@ import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
 import { randomCode, randomDigits, randomToken } from "../src/lib/crypto";
 import { identityHash } from "../src/lib/identity";
+import { newOnsiteCode } from "../src/lib/onsite-code";
 
 const reset = process.argv.includes("--reset");
 
@@ -55,6 +56,7 @@ async function main() {
     await seedGala(db, admin.id);
   }
   await seedFair(db, admin.id);
+  await seedForum(db, admin.id);
   await ensurePrizes(db, "demo", [
     { name: "頭獎 iPhone", emoji: "📱", quantity: 1, pool: "all", animation: "slot", sort: 1 },
     { name: "貳獎 Switch 遊戲機", emoji: "🎮", quantity: 2, pool: "all", animation: "balls", sort: 2 },
@@ -211,6 +213,61 @@ async function seedFair(db: Db, adminId: string) {
   if (rows.length) await db.insert(stamps).values(rows);
   console.log(`✓ 建立園遊會示範活動「${event.name}」：${BOOTHS.length} 個攤位、20 位參與者、${rows.length} 筆集章`);
   console.log("  手機入口：/e/fair");
+}
+
+/** 研討會示範：開啟現場自助報到，部分參與者已報到（自助／櫃台） */
+async function seedForum(db: Db, adminId: string) {
+  const existing = (await db.select().from(events).where(eq(events.code, "forum")).limit(1))[0];
+  if (existing && !reset) {
+    console.log("✓ 研討會示範活動 /e/forum 已存在（加 --reset 可重建）");
+    return;
+  }
+  if (existing) await db.delete(events).where(eq(events.id, existing.id));
+  const start = new Date();
+  start.setHours(9, 30, 0, 0);
+  const event = (
+    await db
+      .insert(events)
+      .values({
+        code: "forum",
+        name: "好日子科技 AI 應用研討會",
+        tagline: "掃碼輸入報到碼，10 秒完成報到",
+        mode: "forum",
+        venue: "國際會議廳 B1",
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 7 * 3600_000),
+        themeColor: "#4f7cff",
+        checkinFields: DEFAULT_CHECKIN_FIELDS,
+        modules: { poll: true, quiz: true, draw: false, desk: false, onsite: true },
+        onsiteCode: newOnsiteCode(),
+        screenToken: randomToken(18),
+        createdBy: adminId,
+      })
+      .returning()
+  )[0];
+  await db.insert(eventMembers).values({ eventId: event.id, userId: adminId, role: "owner" });
+  await db.insert(eventState).values({ eventId: event.id, scene: { type: "checkin" } });
+  const now = Date.now();
+  const list = NAMES.slice(0, 16);
+  await db.insert(participants).values(
+    list.map((name, i) => {
+      const values = { name, employeeId: `F${String(2001 + i)}` };
+      const at = new Date(now - (list.length - i) * 63_000);
+      return {
+        eventId: event.id,
+        identityHash: identityHash(event.id, DEFAULT_CHECKIN_FIELDS, values),
+        displayName: name.slice(1),
+        avatar: AVATARS[(i + 3) % AVATARS.length],
+        fields: values,
+        checkedInAt: at,
+        lastSeenAt: at,
+        verifiedAt: i < 11 ? at : null,
+        verifiedBy: i < 11 ? (i % 4 === 3 ? "示範工作人員" : "自助報到") : null,
+      };
+    }),
+  );
+  console.log(`✓ 建立研討會示範活動「${event.name}」：${list.length} 位參與者，11 位已現場報到`);
+  console.log("  現場報到入口：/e/forum/onsite（報到碼請到後台 → 現場自助報到查看）");
 }
 
 main()

@@ -79,7 +79,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
-      {(boothStats || event.modules.draw || event.modules.desk) && (
+      {(boothStats || event.modules.draw || event.modules.desk || event.modules.onsite) && (
         <div className="grid gap-4 md:grid-cols-3">
           {boothStats && (
             <ModuleCard
@@ -97,6 +97,15 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               title="抽獎"
               desc={prizeList.length ? `${prizeList.length} 個獎項・已抽 ${prizeTotals.won}/${prizeTotals.qty}・已領 ${prizeTotals.claimed}` : "尚未建立獎項，點此新增"}
               bg="bg-yellow-soft"
+            />
+          )}
+          {event.modules.onsite && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/onsite`}
+              emoji="📍"
+              title="現場自助報到"
+              desc="報到碼、會場 QR、報到碼看板與出席名單"
+              bg="bg-pink-soft"
             />
           )}
           {event.modules.desk && (

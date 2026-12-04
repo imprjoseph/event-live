@@ -5,7 +5,7 @@ import { getDb } from "@/db";
 import { booths, stamps } from "@/db/schema";
 import { err, handle, ok, readJson } from "@/lib/http";
 import { getMe } from "@/lib/participant";
-import { rateLimit } from "@/lib/ratelimit";
+import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
 import { safeEqual } from "@/lib/crypto";
 import { effectiveGoal, getBoothByPublicCode } from "@/server/booths";
@@ -46,6 +46,8 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   if (!already[0]) {
     if (booth.verifyMode === "code") {
       if (!body.code) throw err.bad("請輸入攤位驗證碼", "code_required");
+      // 先檢查是否已達猜錯上限，達上限後即使猜對也不放行
+      await assertUnderLimit(`stamp:guess:${me.id}:${booth.id}`, 6, 600);
       if (!safeEqual(body.code, booth.verifyCode)) {
         await rateLimit(`stamp:guess:${me.id}:${booth.id}`, 6, 600);
         throw err.bad("驗證碼不正確，請向攤位人員確認", "wrong_code");
