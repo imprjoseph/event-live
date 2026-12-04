@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtSeq } from "@/lib/seq";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, Badge, Button, cx } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
@@ -65,7 +66,7 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
       if (modeRef.current === "checkin") {
         beep(true);
         if (r.data.justVerified) {
-          setFlash({ tone: "ok", title: `✓ ${p.name} 報到成功`, sub: p.idHint });
+          setFlash({ tone: "ok", title: `✓ ${p.name} 報到成功`, sub: [fmtSeq(p.seq), p.idHint].filter(Boolean).join("・") });
           addLog(`報到 ${p.name}`);
         } else setFlash({ tone: "warn", title: `${p.name} 已經報到過`, sub: p.verifiedAt ? `${fmt(p.verifiedAt)} 由 ${p.verifiedBy ?? ""}` : "" });
       } else {
@@ -166,6 +167,7 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
               <div className="min-w-0 flex-1">
                 <p className="truncate text-2xl font-black">{p.name}</p>
                 <p className="font-semibold text-ink-soft">
+                  {p.seq ? `${fmtSeq(p.seq)}・` : ""}
                   {p.idHint}
                   {p.displayName !== p.name && `・暱稱 ${p.displayName}`}
                 </p>
@@ -217,7 +219,7 @@ export default function DeskApp({ eventId, drawEnabled }: { eventId: string; dra
             🔎 手動查詢
           </label>
           <p className="text-sm font-semibold text-ink-soft">參加者手機沒電或沒有 QR 時，用姓名、員工編號、手機末 4 碼查詢</p>
-          <input id="desk-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="例如：林佳穎 或 D1002" />
+          <input id="desk-q" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="序號、姓名、員編或手機末 4 碼" />
           <Button type="submit" block disabled={busy}>
             查詢
           </Button>

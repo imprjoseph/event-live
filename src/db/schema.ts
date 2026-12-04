@@ -178,6 +178,8 @@ export const participants = pgTable(
     identityHash: text("identity_hash").notNull(),
     displayName: text("display_name").notNull(),
     avatar: text("avatar").notNull(),
+    /** 報到序號（每場活動從 1 起連號，簽到時配發；抽獎、領獎時可用序號核對） */
+    seq: integer("seq"),
     /** 其餘簽到欄位（僅後台可見） */
     fields: jsonb("fields").$type<Record<string, string>>().notNull().default({}),
     /** token = id + HMAC(id:version)；version +1 即可讓所有裝置登出 */
@@ -191,6 +193,7 @@ export const participants = pgTable(
   },
   (t) => [
     uniqueIndex("participants_event_identity_uq").on(t.eventId, t.identityHash),
+    uniqueIndex("participants_event_seq_uq").on(t.eventId, t.seq),
     index("participants_event_checkin_idx").on(t.eventId, t.checkedInAt),
   ],
 );

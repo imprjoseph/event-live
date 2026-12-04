@@ -55,7 +55,7 @@ export async function screenSnapshot(event: EventRow) {
 
 export type ScreenSnapshot = Awaited<ReturnType<typeof screenSnapshot>>;
 
-export type ScreenPerson = { id: string; name: string; avatar: string };
+export type ScreenPerson = { id: string; name: string; avatar: string; seq?: number | null };
 
 /** 抽獎畫面資料：獎項、最近一次抽獎的得主，以及給動畫用的資格者暱稱樣本 */
 async function drawSnapshot(event: EventRow, scene: Scene) {
@@ -67,7 +67,14 @@ async function drawSnapshot(event: EventRow, scene: Scene) {
     eligibleIds(db, event, prize),
     db.select().from(draws).where(eq(draws.prizeId, prize.id)).orderBy(desc(draws.createdAt)).limit(1),
     db
-      .select({ id: participants.id, name: participants.displayName, avatar: participants.avatar, drawId: drawResults.drawId, rank: drawResults.rank })
+      .select({
+        id: participants.id,
+        name: participants.displayName,
+        avatar: participants.avatar,
+        seq: participants.seq,
+        drawId: drawResults.drawId,
+        rank: drawResults.rank,
+      })
       .from(drawResults)
       .innerJoin(participants, eq(participants.id, drawResults.participantId))
       .where(and(eq(drawResults.prizeId, prize.id), eq(drawResults.status, "won")))

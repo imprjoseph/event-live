@@ -55,6 +55,7 @@ export async function recentOnsite(eventId: string, limit = 12) {
       id: participants.id,
       displayName: participants.displayName,
       avatar: participants.avatar,
+      seq: participants.seq,
       fields: participants.fields,
       verifiedAt: participants.verifiedAt,
       verifiedBy: participants.verifiedBy,
@@ -70,6 +71,7 @@ export async function attendanceRows(eventId: string) {
   const db = await getDb();
   return db
     .select({
+      seq: participants.seq,
       displayName: participants.displayName,
       fields: participants.fields,
       checkedInAt: participants.checkedInAt,
@@ -78,7 +80,7 @@ export async function attendanceRows(eventId: string) {
     })
     .from(participants)
     .where(eq(participants.eventId, eventId))
-    .orderBy(sql`${participants.verifiedAt} asc nulls last`, participants.checkedInAt);
+    .orderBy(sql`${participants.seq} asc nulls last`, participants.checkedInAt);
 }
 
 /** 報到成功後：更新參與者快取並通知大螢幕／後台人數 */

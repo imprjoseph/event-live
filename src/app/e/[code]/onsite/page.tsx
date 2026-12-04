@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Avatar, Badge, Brand, Confetti } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
 import { getMe } from "@/lib/participant";
+import { fmtSeq } from "@/lib/seq";
 import { getEventByCode } from "@/server/events";
 import { SELF_CHECKIN } from "@/server/onsite";
 import CheckinForm from "../checkin-form";
@@ -55,6 +56,12 @@ export default async function OnsitePage({ params }: PageProps<"/e/[code]/onsite
               ✓
             </span>
             <h2 className="text-[28px] font-black">報到完成！</h2>
+            {me.seq && (
+              <div className="rounded-3xl border-[3px] border-ink bg-yellow px-6 py-2 shadow-[0_4px_0_#2b2140]">
+                <p className="text-sm font-black">報到序號</p>
+                <p className="font-display text-5xl font-bold leading-tight">{fmtSeq(me.seq)}</p>
+              </div>
+            )}
             <div className="flex items-center gap-3 rounded-2xl border-[2.5px] border-ink bg-white px-4 py-2">
               <Avatar emoji={me.avatar} bg={avatarBg(me.avatar)} size={40} />
               <span className="max-w-[160px] truncate text-lg font-black">{me.displayName}</span>

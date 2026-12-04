@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { requireEventRole } from "@/lib/auth";
+import { fmtSeq } from "@/lib/seq";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { clientIp, err, handle } from "@/lib/http";
 import { getEventById } from "@/server/events";
@@ -18,9 +19,9 @@ export const GET = handle(async (_req: NextRequest, ctx: RouteContext<"/api/admi
   const [rows, stats] = await Promise.all([attendanceRows(event.id), onsiteStats(event.id)]);
 
   const out: (string | number)[][] = [
-    ["序號", ...event.checkinFields.map((f) => f.label), "顯示名稱", "出席狀態", "報到方式", "現場報到時間", "線上簽到時間"],
-    ...rows.map((r, i) => [
-      i + 1,
+    ["報到序號", ...event.checkinFields.map((f) => f.label), "顯示名稱", "出席狀態", "報到方式", "現場報到時間", "線上簽到時間"],
+    ...rows.map((r) => [
+      fmtSeq(r.seq),
       ...event.checkinFields.map((f) => r.fields[f.key] ?? ""),
       r.displayName,
       r.verifiedAt ? "已到場" : "未到場",

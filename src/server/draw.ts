@@ -288,6 +288,7 @@ export type ResultView = {
   participantId: string;
   name: string;
   avatar: string;
+  seq: number | null;
   status: "won" | "backup" | "revoked";
   rank: number;
   drawId: string;
@@ -309,6 +310,7 @@ export async function resultsForEvent(eventId: string, prizeIds?: string[]): Pro
       participantId: drawResults.participantId,
       name: participants.displayName,
       avatar: participants.avatar,
+      seq: participants.seq,
       fields: participants.fields,
       status: drawResults.status,
       rank: drawResults.rank,

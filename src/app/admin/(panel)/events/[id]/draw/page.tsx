@@ -5,6 +5,7 @@ import { Badge, MODE_LABEL } from "@/components/ui";
 import type { PrizePool } from "@/db/schema";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { idHint } from "@/lib/mask";
+import { fmtSeq } from "@/lib/seq";
 import { ANIMATION_LABEL, POOL_LABEL, eligibleIds, listPrizes, resultsForEvent } from "@/server/draw";
 import { getDb } from "@/db";
 import { getEventById, getState } from "@/server/events";
@@ -96,7 +97,7 @@ export default async function DrawPage({ params }: PageProps<"/admin/events/[id]
               id: r.id,
               name: r.name,
               avatar: r.avatar,
-              idText: idHint(r.fields),
+              idText: [fmtSeq(r.seq), idHint(r.fields)].filter(Boolean).join("・"),
               status: r.status,
               claimed: !!r.claimedAt,
               revokeReason: r.revokeReason,

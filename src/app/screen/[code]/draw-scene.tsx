@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { fmtSeq } from "@/lib/seq";
 import { avatarBg } from "@/lib/avatars";
 import { cx } from "@/components/ui";
 import type { ScreenPerson, ScreenSnapshot } from "@/server/screen";
@@ -138,6 +139,11 @@ function WinnerCard({ p, i, size }: { p: ScreenPerson; i: number; size: "xl" | "
       <span className="mt-4 max-w-full truncate font-black" style={{ fontSize: dims.font }}>
         {p.name}
       </span>
+      {p.seq ? (
+        <span className="mt-1 rounded-full border-[3px] border-[#1c1530] bg-yellow px-4 font-display font-bold" style={{ fontSize: Math.max(18, dims.font * 0.36) }}>
+          {fmtSeq(p.seq)}
+        </span>
+      ) : null}
     </div>
   );
 }

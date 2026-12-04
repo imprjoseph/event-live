@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Badge, MODE_LABEL } from "@/components/ui";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { idHint } from "@/lib/mask";
+import { fmtSeq } from "@/lib/seq";
 import { qrSvg } from "@/lib/qr";
 import { baseUrl } from "@/lib/url";
 import { getEventById } from "@/server/events";
@@ -135,6 +136,7 @@ export default async function OnsitePage({ params }: PageProps<"/admin/events/[i
           <ul className="mt-3 divide-y-2 divide-dashed divide-ink/15">
             {recent.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2">
+                <span className="w-16 shrink-0 font-display text-sm font-bold text-ink-soft">{fmtSeq(r.seq)}</span>
                 <span className="text-2xl">{r.avatar}</span>
                 <span className="min-w-0 flex-1 truncate font-bold">
                   {r.fields.name ?? r.displayName}

@@ -12,6 +12,7 @@ import { checkOnsiteCode } from "@/lib/onsite-code";
 import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
 import { checkinCount, getEventByCode } from "@/server/events";
+import { insertParticipant } from "@/server/participants";
 import { ONSITE_GUESS, SELF_CHECKIN, announceOnsite, selfVerify } from "@/server/onsite";
 
 export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[code]/checkin">) => {
@@ -69,22 +70,18 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
     if (!r[0]) throw err.forbidden("名單中找不到您的資料，請洽服務台");
   }
 
-  // 依唯一約束 (event_id, identity_hash) 防止重複簽到
-  const inserted = await db
-    .insert(participants)
-    .values({
-      eventId: event.id,
-      identityHash: idHash,
-      displayName: body.displayName,
-      avatar: body.avatar,
-      fields: v.values,
-      ...(onsite ? { verifiedAt: new Date(), verifiedBy: SELF_CHECKIN } : {}),
-    })
-    .onConflictDoNothing({ target: [participants.eventId, participants.identityHash] })
-    .returning();
+  // 依唯一約束 (event_id, identity_hash) 防止重複簽到，並配發報到序號
+  const created = await insertParticipant({
+    eventId: event.id,
+    identityHash: idHash,
+    displayName: body.displayName,
+    avatar: body.avatar,
+    fields: v.values,
+    ...(onsite ? { verifiedAt: new Date(), verifiedBy: SELF_CHECKIN } : {}),
+  });
 
-  if (inserted[0]) {
-    const p = inserted[0];
+  if (created) {
+    const p = created;
     const token = participantToken(p);
     await setParticipantCookie(event.id, token);
     const n = await checkinCount(event.id);

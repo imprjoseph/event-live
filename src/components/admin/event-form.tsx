@@ -25,6 +25,9 @@ export type EventFormDefaults = {
 
 const COLORS = ["#ff5a7a", "#ff8f5a", "#ffb81c", "#1fbf9a", "#4d8dff", "#8b5cf6", "#e0457b", "#2b2140"];
 
+/** 新活動的預設簽到資料：研討會用姓名＋手機（外部來賓沒有員編） */
+const IDENTITY_DEFAULT: Record<EventMode, string> = { gala: "name_employee", forum: "name_phone", fair: "name_employee" };
+
 export default function EventForm({
   action,
   defaults = {},
@@ -37,6 +40,8 @@ export default function EventForm({
   const [state, formAction, pending] = useActionState(action, undefined);
   const [mode, setMode] = useState<EventMode>(defaults.mode ?? "gala");
   const [color, setColor] = useState(defaults.themeColor ?? "#ff5a7a");
+  const [identity, setIdentity] = useState<string>(IDENTITY_DEFAULT[defaults.mode ?? "gala"]);
+  const [extras, setExtras] = useState((defaults.mode ?? "gala") === "forum");
   const [mods, setMods] = useState<Record<ModuleKey, boolean>>(() => {
     const base = MODULE_DEFAULTS[defaults.mode ?? "gala"];
     return { ...base, ...defaults.modules, booths: defaults.boothsEnabled ?? base.booths };
@@ -57,7 +62,11 @@ export default function EventForm({
             >
               <input type="radio" name="mode" value={m} checked={mode === m} onChange={() => {
                   setMode(m);
-                  if (isNew) setMods(MODULE_DEFAULTS[m]);
+                  if (isNew) {
+                    setMods(MODULE_DEFAULTS[m]);
+                    setIdentity(IDENTITY_DEFAULT[m]);
+                    setExtras(m === "forum");
+                  }
                 }} className="sr-only" />
               <span className="text-3xl">{MODE_EMOJI[m]}</span>
               {MODE_LABEL[m]}
@@ -161,14 +170,34 @@ export default function EventForm({
           <input id="stampGoal" name="stampGoal" type="number" min={1} max={50} className="input" defaultValue={defaults.stampGoal ?? 3} />
         </Field>
         {isNew && (
-          <Field label="簽到識別方式" htmlFor="identityMode" hint="用於防止同一人重複簽到；手機與 Email 屬個資，請依需要選擇">
-            <select id="identityMode" name="identityMode" className="input" defaultValue="name_employee">
+          <Field label="簽到必填資料" htmlFor="identityMode" hint="用於防止同一人重複簽到，抽獎、領獎時也用來核對身分；建立後無法更改">
+            <select id="identityMode" name="identityMode" className="input" value={identity} onChange={(e) => setIdentity(e.target.value)}>
               <option value="name_employee">姓名 + 員工編號（企業活動）</option>
-              <option value="name_phone">姓名 + 手機號碼</option>
+              <option value="name_phone">姓名 + 手機號碼（研討會、公開活動）</option>
               <option value="name_email">姓名 + Email</option>
               <option value="nickname">只填暱稱（公開活動，無法嚴格防重複）</option>
             </select>
           </Field>
+        )}
+        {isNew && (
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-2 text-[15px] font-extrabold">選填資料（參加者可不填）</legend>
+            <div className="flex flex-wrap gap-3">
+              {(
+                [
+                  ["opt_org", "服務單位"],
+                  ["opt_title", "職稱"],
+                  ...(identity === "name_email" ? [] : [["opt_email", "Email"]]),
+                ] as [string, string][]
+              ).map(([name, label]) => (
+                <label key={`${name}-${extras}`} className="flex cursor-pointer items-center gap-2 rounded-2xl border-[2.5px] border-ink bg-white px-4 py-2 font-bold">
+                  <input type="checkbox" name={name} defaultChecked={extras} className="h-5 w-5 accent-mint" />
+                  {label}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-sm font-semibold text-ink-soft">會出現在簽到表單與出席名單、得獎報表中。屬個資，請只收需要的欄位。</p>
+          </fieldset>
         )}
         <Field
           label="進入密碼（選填）"

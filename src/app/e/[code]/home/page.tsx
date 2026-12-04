@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { and, count, eq, lt } from "drizzle-orm";
-import { getDb } from "@/db";
-import { participants } from "@/db/schema";
 import { Avatar, Badge, Brand, Confetti } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
 import { getMe } from "@/lib/participant";
+import { fmtSeq } from "@/lib/seq";
 import { getEventByCode, getState } from "@/server/events";
 import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
 import { myWinCount } from "@/server/draw";
@@ -29,15 +27,7 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
   const me = await getMe(event.id);
   if (!me) redirect(`/e/${event.code}`);
 
-  const db = await getDb();
-  const [rank, state] = await Promise.all([
-    db
-      .select({ n: count() })
-      .from(participants)
-      .where(and(eq(participants.eventId, event.id), lt(participants.checkedInAt, me.checkedInAt)))
-      .then((r) => (r[0]?.n ?? 0) + 1),
-    getState(event.id),
-  ]);
+  const state = await getState(event.id);
 
   const [boothList, mine] = event.boothsEnabled
     ? await Promise.all([listBooths(event.id), myStampBoothIds(me.id)])
@@ -73,9 +63,11 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
               <h1 className="truncate text-2xl font-black">{me.displayName}</h1>
               <div className="mt-1 flex flex-wrap gap-2">
                 <Badge tone="mint">✓ 已簽到</Badge>
-                <Badge tone="yellow">
-                  第 <span className="font-display">{rank}</span> 位
-                </Badge>
+                {me.seq && (
+                  <Badge tone="yellow">
+                    報到序號 <span className="font-display">{fmtSeq(me.seq)}</span>
+                  </Badge>
+                )}
                 {event.modules.onsite && me.verifiedAt && <Badge tone="sky">📍 已現場報到</Badge>}
               </div>
             </div>

@@ -3,6 +3,7 @@ import { and, asc, eq, ilike, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { drawResults, participants, prizes } from "@/db/schema";
 import { idHint } from "@/lib/mask";
+import { parseSeqQuery } from "@/lib/seq";
 
 export type DeskPerson = {
   id: string;
@@ -10,6 +11,7 @@ export type DeskPerson = {
   displayName: string;
   avatar: string;
   idHint: string;
+  seq: number | null;
   verifiedAt: number | null;
   verifiedBy: string | null;
   wins: { resultId: string; prize: string; emoji: string; status: "won" | "backup"; claimedAt: number | null; claimedBy: string | null }[];
@@ -42,6 +44,7 @@ export async function deskPerson(eventId: string, participantId: string): Promis
     displayName: p.displayName,
     avatar: p.avatar,
     idHint: idHint(p.fields),
+    seq: p.seq,
     verifiedAt: p.verifiedAt?.getTime() ?? null,
     verifiedBy: p.verifiedBy,
     wins: wins.map((w) => ({
@@ -52,10 +55,11 @@ export async function deskPerson(eventId: string, participantId: string): Promis
   };
 }
 
-/** 以姓名、暱稱、員工編號、手機末 4 碼或 Email 搜尋（工作人員手動查詢用） */
+/** 以報到序號、姓名、暱稱、員工編號、手機末 4 碼或 Email 搜尋（工作人員手動查詢用） */
 export async function deskSearch(eventId: string, q: string): Promise<DeskPerson[]> {
   const term = q.trim().slice(0, 40);
   if (term.length < 1) return [];
+  const seqQ = parseSeqQuery(term);
   const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   const db = await getDb();
   const rows = await db
@@ -71,6 +75,7 @@ export async function deskSearch(eventId: string, q: string): Promise<DeskPerson
           sql`upper(${participants.fields}->>'employeeId') = upper(${term})`,
           /^\d{4}$/.test(term) ? sql`right(regexp_replace(${participants.fields}->>'phone', '\\D', '', 'g'), 4) = ${term}` : sql`false`,
           sql`lower(${participants.fields}->>'email') = lower(${term})`,
+          seqQ !== null ? eq(participants.seq, seqQ) : sql`false`,
         ),
       ),
     )

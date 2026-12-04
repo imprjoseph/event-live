@@ -10,7 +10,7 @@ config();
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, stamps } from "../src/db/schema";
+import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, stamps, type CheckinField } from "../src/db/schema";
 import bcrypt from "bcryptjs";
 import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
@@ -19,6 +19,18 @@ import { identityHash } from "../src/lib/identity";
 import { newOnsiteCode } from "../src/lib/onsite-code";
 
 const reset = process.argv.includes("--reset");
+/** 只重建研討會示範：npm run seed -- --reset-forum */
+const resetForum = reset || process.argv.includes("--reset-forum");
+
+const FORUM_FIELDS: CheckinField[] = [
+  { key: "name", label: "姓名", type: "text", required: true, identity: true, placeholder: "王小明" },
+  { key: "phone", label: "手機號碼", type: "tel", required: true, identity: true, placeholder: "0912345678" },
+  { key: "org", label: "服務單位", type: "text", required: false, identity: false, placeholder: "例如：好日子科技" },
+  { key: "title", label: "職稱", type: "text", required: false, identity: false, placeholder: "例如：專案經理" },
+  { key: "email", label: "Email", type: "email", required: false, identity: false, placeholder: "you@example.com" },
+];
+const ORGS = ["好日子科技", "晴天資訊", "綠野設計", "星河電子", "海風顧問"];
+const TITLES = ["工程師", "專案經理", "設計師", "研究員", "業務經理"];
 
 const NAMES = [
   "陳小安", "林佳穎", "黃志明", "張雅婷", "李冠宇", "王怡君", "吳承恩", "劉家豪",
@@ -121,6 +133,7 @@ async function seedGala(db: Db, adminId: string) {
         displayName: name.slice(1),
         avatar: AVATARS[i % AVATARS.length],
         fields: values,
+        seq: i + 1,
         checkedInAt: new Date(now - (NAMES.length - i) * 47_000),
         lastSeenAt: new Date(now - (NAMES.length - i) * 47_000),
       };
@@ -200,6 +213,7 @@ async function seedFair(db: Db, adminId: string) {
           displayName: name.slice(1),
           avatar: AVATARS[(i * 5) % AVATARS.length],
           fields: values,
+          seq: i + 1,
         };
       }),
     )
@@ -218,8 +232,8 @@ async function seedFair(db: Db, adminId: string) {
 /** 研討會示範：開啟現場自助報到，部分參與者已報到（自助／櫃台） */
 async function seedForum(db: Db, adminId: string) {
   const existing = (await db.select().from(events).where(eq(events.code, "forum")).limit(1))[0];
-  if (existing && !reset) {
-    console.log("✓ 研討會示範活動 /e/forum 已存在（加 --reset 可重建）");
+  if (existing && !resetForum) {
+    console.log("✓ 研討會示範活動 /e/forum 已存在（加 --reset-forum 可重建）");
     return;
   }
   if (existing) await db.delete(events).where(eq(events.id, existing.id));
@@ -237,7 +251,7 @@ async function seedForum(db: Db, adminId: string) {
         startsAt: start,
         endsAt: new Date(start.getTime() + 7 * 3600_000),
         themeColor: "#4f7cff",
-        checkinFields: DEFAULT_CHECKIN_FIELDS,
+        checkinFields: FORUM_FIELDS,
         modules: { poll: true, quiz: true, draw: false, desk: false, onsite: true },
         onsiteCode: newOnsiteCode(),
         screenToken: randomToken(18),
@@ -251,14 +265,22 @@ async function seedForum(db: Db, adminId: string) {
   const list = NAMES.slice(0, 16);
   await db.insert(participants).values(
     list.map((name, i) => {
-      const values = { name, employeeId: `F${String(2001 + i)}` };
+      // 示範資料：0900 開頭為測試用號碼，Email 只有部分人填寫
+      const values: Record<string, string> = {
+        name,
+        phone: `0900${String(100001 + i * 37).slice(-6)}`,
+        org: ORGS[i % ORGS.length],
+        title: TITLES[(i * 3) % TITLES.length],
+        ...(i % 3 === 0 ? { email: `guest${i + 1}@example.com` } : {}),
+      };
       const at = new Date(now - (list.length - i) * 63_000);
       return {
         eventId: event.id,
-        identityHash: identityHash(event.id, DEFAULT_CHECKIN_FIELDS, values),
+        identityHash: identityHash(event.id, FORUM_FIELDS, values),
         displayName: name.slice(1),
         avatar: AVATARS[(i + 3) % AVATARS.length],
         fields: values,
+        seq: i + 1,
         checkedInAt: at,
         lastSeenAt: at,
         verifiedAt: i < 11 ? at : null,

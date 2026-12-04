@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { adminUsers, eventMembers, eventState, events, type Scene } from "@/db/schema";
+import { adminUsers, eventMembers, eventState, events, type CheckinField, type Scene } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import {
   createAdminSession,
@@ -88,6 +88,9 @@ const eventSchema = z.object({
   mod_draw: z.literal("on").optional(),
   mod_desk: z.literal("on").optional(),
   mod_onsite: z.literal("on").optional(),
+  opt_org: z.literal("on").optional(),
+  opt_title: z.literal("on").optional(),
+  opt_email: z.literal("on").optional(),
   identityMode: z.enum(["name_employee", "name_phone", "name_email", "nickname"]).default("name_employee"),
   status: z.enum(["draft", "live", "ended"]).optional(),
 });
@@ -99,7 +102,18 @@ function modulesOf(input: z.infer<typeof eventSchema>) {
   };
 }
 
-function fieldsFor(mode: z.infer<typeof eventSchema>["identityMode"]) {
+/** 簽到欄位：識別欄位（必填，用於防重複）＋勾選的選填欄位（單位、職稱、Email） */
+function fieldsFor(input: z.infer<typeof eventSchema>): CheckinField[] {
+  const base = identityFields(input.identityMode);
+  const extra: CheckinField[] = [];
+  if (input.opt_org === "on") extra.push({ key: "org", label: "服務單位", type: "text", required: false, identity: false, placeholder: "例如：好日子科技" });
+  if (input.opt_title === "on") extra.push({ key: "title", label: "職稱", type: "text", required: false, identity: false, placeholder: "例如：專案經理" });
+  if (input.opt_email === "on" && !base.some((f) => f.key === "email"))
+    extra.push({ key: "email", label: "Email", type: "email", required: false, identity: false, placeholder: "you@example.com" });
+  return [...base, ...extra];
+}
+
+function identityFields(mode: z.infer<typeof eventSchema>["identityMode"]): CheckinField[] {
   switch (mode) {
     case "name_phone":
       return [
@@ -149,7 +163,7 @@ export async function createEventAction(_: FormState, form: FormData): Promise<F
           themeColor: input.themeColor,
           logoUrl: input.logoUrl || null,
           accessPasswordHash: input.accessPassword ? await hashPassword(input.accessPassword) : null,
-          checkinFields: fieldsFor(input.identityMode),
+          checkinFields: fieldsFor(input),
           stampGoal: input.stampGoal,
           ...modulesOf(input),
           onsiteCode: newOnsiteCode(),

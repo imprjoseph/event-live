@@ -5,6 +5,7 @@ import { Avatar, Badge, Brand, Confetti, cx } from "@/components/ui";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { avatarBg } from "@/lib/avatars";
 import { getMe } from "@/lib/participant";
+import { fmtSeq } from "@/lib/seq";
 import { qrSvg } from "@/lib/qr";
 import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
 import { POOL_LABEL, listPrizes, myResults, passCode } from "@/server/draw";
@@ -82,6 +83,7 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
               <div className="min-w-0 text-left">
                 <p className="text-sm font-bold text-ink-soft">我的通行 QR</p>
                 <p className="truncate text-xl font-black">{me.displayName}</p>
+                {me.seq && <p className="font-display text-sm font-bold text-ink-soft">{fmtSeq(me.seq)}</p>}
               </div>
               <span className="ml-auto">{me.verifiedAt ? <Badge tone="mint">✓ 已報到</Badge> : <Badge tone="white">未現場報到</Badge>}</span>
             </div>

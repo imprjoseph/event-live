@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { audit } from "@/lib/audit";
 import { requireEventRole } from "@/lib/auth";
+import { fmtSeq } from "@/lib/seq";
 import { csvResponse, toCsv } from "@/lib/csv";
 import { clientIp, err, handle } from "@/lib/http";
 import { ANIMATION_LABEL, POOL_LABEL, drawsForEvent, listPrizes, resultsForEvent } from "@/server/draw";
@@ -34,11 +35,12 @@ export const GET = handle(async (_req: NextRequest, ctx: RouteContext<"/api/admi
     );
 
   const rows: (string | number)[][] = [
-    ["獎項", "狀態", "順位", "大螢幕暱稱", ...fieldLabels, "抽出時間", "遞補時間", "領獎時間", "發放人員", "取消原因"],
+    ["獎項", "狀態", "順位", "報到序號", "大螢幕暱稱", ...fieldLabels, "抽出時間", "遞補時間", "領獎時間", "發放人員", "取消原因"],
     ...sorted.map((r) => [
       prizeById.get(r.prizeId)?.name ?? "",
       STATUS[r.status],
       r.rank,
+      fmtSeq(r.seq),
       r.name,
       ...fieldKeys.map((k) => r.fields[k] ?? ""),
       tw(r.createdAt),
