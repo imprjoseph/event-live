@@ -161,14 +161,19 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 
 1. 建立 Supabase 專案，取得 Transaction pooler 連線字串（port 6543）填入 `DATABASE_URL`，Session 或 Direct 連線字串填入 `DATABASE_MIGRATE_URL`。
 2. 在本機執行 `npm run db:migrate` 與 `npm run seed`。
-3. 在 Vercel 設定環境變數 `APP_SECRET`、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`（新版 `sb_secret_…` 或舊版 service_role 皆可）、`APP_URL`。
-4. Vercel 的 Function Region 請選與 Supabase 相同地區（例如 Singapore `sin1`），每次查詢的延遲才會在個位數毫秒。
+3. `npx vercel login` → `npx vercel link`，在 Vercel 設定 Production 環境變數：
+   `APP_SECRET`（必須與本機相同，否則既有參加者的身分與通行 QR 會失效）、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`APP_URL`（正式網址）、`CRON_SECRET`（隨機字串）、`EVENT_TZ_OFFSET=+08:00`、`DATABASE_POOL_MAX=5`。
+4. `npx vercel deploy --prod`。`vercel.json` 已指定 Singapore（`sin1`）機房，與 Supabase 同區，查詢延遲最低。`.vercelignore` 會排除本機資料庫與密碼檔。
+
+**多台伺服器的即時事件**：Vercel 會同時開多個 instance，記憶體事件匯流排無法跨機。偵測到 `VERCEL`（或設定 `REALTIME_OUTBOX=1`）時，`publish` 會寫入資料表 `realtime_outbox`，大螢幕的 SSE 每 0.7 秒讀取一次，並用 SSE `id` 續傳。每條連線約 4.5 分鐘主動重連一次，瀏覽器會帶 `Last-Event-ID`，不會漏訊息。
+
+**Supabase 防休眠**：免費方案閒置 7 天會自動暫停。Vercel Cron 每 3 天呼叫 `/api/cron/keepalive` 查詢一次資料庫，並清除 1 天前的即時事件與限流紀錄。這個端點只接受帶 `Authorization: Bearer ${CRON_SECRET}` 的請求。
 
 資料庫連線已關閉查詢管線化（`max_pipeline: 1`）：實測經 Supabase 連線池時，同一連線上的多筆管線化查詢可能永遠不回應。
 
-本系統不使用 Supabase Data API。migration `0001_lockdown_public_api` 會對所有資料表啟用 RLS，並撤銷 `anon`、`authenticated` 角色的權限，避免有人用公開金鑰讀取資料。
+本系統不使用 Supabase Data API。migration `0001_lockdown_public_api` 會對所有資料表啟用 RLS，並撤銷 `anon`、`authenticated` 角色的權限，避免有人用公開金鑰讀取資料（之後新增的資料表在各自的 migration 中做相同處理）。
 
-> 注意：Vercel Hobby 方案限非商業用途，企業活動請評估改用 Pro 或方案 A。Serverless 環境不適合長時間的 SSE 連線，所以多機部署時需要 Supabase Realtime。這部分的大螢幕前端訂閱會在後續里程碑補齊。
+> **Vercel Hobby（免費）方案限非商業用途**，正式商業活動請改用 Pro。免費方案每月約 100 萬次請求；手機每 3 秒輪詢一次，300 人參加 2 小時約 72 萬次，大型活動請先升級。
 
 環境變數的完整說明見 [.env.example](.env.example)。
 

@@ -20,7 +20,7 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   if (!event.modules.onsite) throw err.bad("此活動未開放現場自助報到", "onsite_disabled");
   if (event.status === "ended") throw err.bad("活動已結束，報到已截止", "event_ended");
 
-  const me = await getMe(event.id, req.headers.get("x-participant-token"));
+  const me = await getMe(event.id, req.headers.get("x-participant-token"), { fresh: true });
   if (!me) throw err.auth("請先完成簽到");
   if (me.verifiedAt) return ok({ already: true, verifiedAt: me.verifiedAt.getTime() });
 

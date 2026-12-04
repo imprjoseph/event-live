@@ -19,7 +19,7 @@ export default async function OnsitePage({ params }: PageProps<"/e/[code]/onsite
   const { code } = await params;
   const event = await getEventByCode(code);
   if (!event || !event.modules.onsite) notFound();
-  const me = await getMe(event.id);
+  const me = await getMe(event.id, null, { fresh: true });
   const ended = event.status === "ended";
 
   return (
