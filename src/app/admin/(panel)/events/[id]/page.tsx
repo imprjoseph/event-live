@@ -8,6 +8,7 @@ import { qrSvg } from "@/lib/qr";
 import { baseUrl } from "@/lib/url";
 import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
 import { listPrizes } from "@/server/draw";
+import { listPolls, pollStatus } from "@/server/polls";
 import { checkinCount, getEventById, getState, onlineCount, recentCheckins } from "@/server/events";
 import { rotateScreenTokenAction, updateEventAction } from "../../../actions";
 import ControlConsole from "./control-console";
@@ -41,7 +42,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
   ]);
   const booths = event.boothsEnabled ? await listBooths(event.id) : [];
   const boothStats = event.boothsEnabled ? await boothSummary(event.id, effectiveGoal(event.stampGoal, booths.length)) : null;
-  const prizeList = event.modules.draw ? await listPrizes(event.id) : [];
+  const [prizeList, pollList] = await Promise.all([event.modules.draw ? listPrizes(event.id) : [], event.modules.poll ? listPolls(event.id) : []]);
   const prizeTotals = prizeList.reduce((a, p) => ({ qty: a.qty + p.quantity, won: a.won + p.won, claimed: a.claimed + p.claimed }), { qty: 0, won: 0, claimed: 0 });
   const joinUrl = `${base}/e/${event.code}`;
   const screenUrl = `${base}/screen/${event.code}?t=${event.screenToken}`;
@@ -79,7 +80,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
-      {(boothStats || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
+      {(boothStats || event.modules.poll || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
         <div className="grid gap-4 md:grid-cols-3">
           {boothStats && (
             <ModuleCard
@@ -88,6 +89,15 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               title="攤位集章"
               desc={booths.length ? `${booths.length} 攤・參觀 ${boothStats.totalStamps} 人次・集滿 ${boothStats.completed} 人` : "尚未建立攤位，點此新增"}
               bg="bg-mint-soft"
+            />
+          )}
+          {event.modules.poll && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/polls`}
+              emoji="🗳️"
+              title="即時投票"
+              desc={pollList.length ? `${pollList.length} 題・${pollList.filter((p) => pollStatus(p) === "open").length} 題投票中` : "尚未建立題目，點此新增"}
+              bg="bg-sky-soft"
             />
           )}
           {event.modules.draw && (

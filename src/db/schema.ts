@@ -247,20 +247,26 @@ export const polls = pgTable("polls", {
   status: text("status").$type<"draft" | "open" | "closed">().notNull().default("draft"),
   resultMode: text("result_mode").$type<"live" | "after_close" | "hidden">().notNull().default("live"),
   chart: text("chart").$type<"bar" | "pie" | "percent">().notNull().default("bar"),
+  /** 開始投票的時間（倒數計時用） */
+  openedAt: timestamp("opened_at", { withTimezone: true }),
   closesAt: timestamp("closes_at", { withTimezone: true }),
   sort: integer("sort").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("polls_event_idx").on(t.eventId, t.sort)]);
 
-export const pollOptions = pgTable("poll_options", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  pollId: uuid("poll_id")
-    .notNull()
-    .references(() => polls.id, { onDelete: "cascade" }),
-  label: text("label").notNull(),
-  emoji: text("emoji"),
-  sort: integer("sort").notNull().default(0),
-});
+export const pollOptions = pgTable(
+  "poll_options",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pollId: uuid("poll_id")
+      .notNull()
+      .references(() => polls.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    emoji: text("emoji"),
+    sort: integer("sort").notNull().default(0),
+  },
+  (t) => [index("poll_options_poll_idx").on(t.pollId, t.sort)],
+);
 
 export const pollVotes = pgTable(
   "poll_votes",

@@ -10,7 +10,7 @@ export const MODULE_DEFAULTS: Record<EventMode, Required<EventModules> & { booth
 };
 
 export const MODULE_INFO: { key: ModuleKey; emoji: string; title: string; desc: string; soon?: boolean }[] = [
-  { key: "poll", emoji: "🗳️", title: "即時投票", desc: "單選、多選、評分，大螢幕即時圖表", soon: true },
+  { key: "poll", emoji: "🗳️", title: "即時投票", desc: "單選、複選、評分，大螢幕即時圖表與倒數" },
   { key: "quiz", emoji: "🧠", title: "搶答問答", desc: "倒數計時、答對又快分數高、排行榜", soon: true },
   { key: "booths", emoji: "🎪", title: "攤位集章", desc: "掃攤位 QR 集章，統計各攤參觀人數" },
   { key: "draw", emoji: "🎁", title: "抽獎", desc: "伺服器公正抽出，大螢幕三種動畫揭曉" },

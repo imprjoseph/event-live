@@ -7,6 +7,7 @@ import { fmtSeq } from "@/lib/seq";
 import { getEventByCode, getState } from "@/server/events";
 import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
 import { myWinCount } from "@/server/draw";
+import { openPollCount } from "@/server/polls";
 import Link from "next/link";
 import LiveBanner from "./live-banner";
 
@@ -33,7 +34,10 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
     ? await Promise.all([listBooths(event.id), myStampBoothIds(me.id)])
     : [[], new Set<string>()];
   const stampGoal = effectiveGoal(event.stampGoal, boothList.length);
-  const wins = event.modules.draw ? await myWinCount(me.id) : 0;
+  const [wins, openPolls] = await Promise.all([
+    event.modules.draw ? myWinCount(me.id) : 0,
+    event.modules.poll ? openPollCount(event.id) : 0,
+  ]);
   const enabled: Record<(typeof TILES)[number]["key"], boolean> = {
     poll: event.modules.poll,
     quiz: event.modules.quiz,
@@ -121,6 +125,26 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
                   </div>
                   <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-yellow px-2 text-xs font-black">
                     {wins ? "中獎 🎉" : event.modules.desk ? "通行 QR" : "開放中"}
+                  </span>
+                </Link>
+              ) : t.key === "poll" ? (
+                <Link
+                  key={t.key}
+                  href={`/e/${event.code}/poll`}
+                  className={`sticker focus-ring relative flex min-h-36 flex-col justify-between p-4 transition-transform animate-rise hover:-translate-y-0.5 ${t.bg}`}
+                  style={{ animationDelay: `${0.05 * i}s` }}
+                >
+                  <span className="text-4xl" aria-hidden>
+                    {t.emoji}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black">{t.title}</h3>
+                    <p className="text-sm font-semibold text-ink-soft">{openPolls ? `${openPolls} 題投票進行中` : t.desc}</p>
+                  </div>
+                  <span
+                    className={`absolute right-3 top-3 rounded-full border-2 border-ink px-2 text-xs font-black ${openPolls ? "bg-pink text-white" : "bg-white"}`}
+                  >
+                    {openPolls ? "投票中" : "看結果"}
                   </span>
                 </Link>
               ) : t.key === "stamps" ? (

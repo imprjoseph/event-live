@@ -75,6 +75,9 @@ export default function ControlConsole({
           );
         })}
       </div>
+      {current === "poll" && (
+        <p className="rounded-2xl bg-sky-soft px-4 py-3 text-sm font-bold">🗳️ 大螢幕正在顯示投票畫面，請到「即時投票」頁操作；點上方任一畫面即可切回。</p>
+      )}
       {current === "draw" && (
         <p className="rounded-2xl bg-yellow-soft px-4 py-3 text-sm font-bold">🎁 大螢幕正在顯示抽獎畫面，請到「抽獎」頁操作；點上方任一畫面即可切回。</p>
       )}

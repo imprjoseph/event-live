@@ -10,7 +10,7 @@ config();
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { adminUsers, booths, eventMembers, eventState, events, participants, prizes, registrations, stamps, type CheckinField } from "../src/db/schema";
+import { adminUsers, booths, eventMembers, eventState, events, participants, pollOptions, polls, prizes, registrations, stamps, type CheckinField } from "../src/db/schema";
 import bcrypt from "bcryptjs";
 import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
@@ -305,6 +305,25 @@ async function seedForum(db: Db, adminId: string) {
       reminderVia: values.email && i < 16 ? "示範" : null,
     })),
   );
+  // 示範投票（準備中，到後台「即時投票」按開始）
+  const demoPolls = [
+    { title: "今天最期待哪一場演講？", kind: "single" as const, chart: "bar" as const, labels: ["🤖 生成式 AI 實戰", "☁️ 雲端成本優化", "🔐 零信任資安", "📊 資料治理"] },
+    { title: "你的公司已經在用哪些 AI 工具？", kind: "multi" as const, chart: "pie" as const, maxChoices: 3, labels: ["💬 聊天助理", "🧑‍💻 程式碼助手", "🖼️ 影像生成", "📄 文件摘要", "🚫 還沒開始"] },
+    { title: "上午場次整體滿意度", kind: "rating" as const, chart: "bar" as const, labels: [] },
+  ];
+  for (const [i, d] of demoPolls.entries()) {
+    const [p] = await db
+      .insert(polls)
+      .values({ eventId: event.id, title: d.title, kind: d.kind, chart: d.chart, maxChoices: d.maxChoices ?? 1, sort: i })
+      .returning({ id: polls.id });
+    if (d.labels.length)
+      await db.insert(pollOptions).values(
+        d.labels.map((l, sort) => {
+          const [emoji, ...rest] = l.split(" ");
+          return { pollId: p.id, emoji, label: rest.join(" "), sort };
+        }),
+      );
+  }
   console.log(`✓ 建立研討會示範活動「${event.name}」：${list.length} 位參與者，11 位已現場報到，報名 ${people.length} 人`);
   console.log("  現場報到入口：/e/forum/onsite（報到碼請到後台 → 現場自助報到查看）");
 }
