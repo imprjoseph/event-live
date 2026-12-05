@@ -41,9 +41,16 @@ export default async function EventsPage() {
           </h1>
           <p className="mt-1 font-semibold text-ink-soft">建立活動、產生 QR Code，現場就能開始互動</p>
         </div>
-        <Link href="/admin/events/new" className="btn bg-pink text-white">
-          ＋ 建立新活動
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          {admin.isSuperAdmin && (
+            <Link href="/admin/audit" className="btn bg-white">
+              🔐 系統紀錄
+            </Link>
+          )}
+          <Link href="/admin/events/new" className="btn bg-pink text-white">
+            ＋ 建立新活動
+          </Link>
+        </div>
       </div>
 
       {list.length === 0 ? (

@@ -14,6 +14,7 @@
     "seed": "tsx --conditions=react-server scripts/seed.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
+    "smoke": "tsx scripts/smoke.mts",
     "check": "npm run lint && npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {

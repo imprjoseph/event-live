@@ -85,7 +85,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
-      {(boothStats || event.modules.poll || event.modules.quiz || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
+      {
         <div className="grid gap-4 md:grid-cols-3">
           {boothStats && (
             <ModuleCard
@@ -154,8 +154,12 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               bg="bg-sky-soft"
             />
           )}
+          {roleAtLeast(role, "host") && (
+            <ModuleCard href={`/admin/events/${event.id}/report`} emoji="📊" title="活動成果報表" desc="簽到分布、各模組參與數字，可列印與下載明細" bg="bg-white" />
+          )}
+          {canEdit && <ModuleCard href={`/admin/events/${event.id}/audit`} emoji="🧾" title="操作紀錄" desc="誰在什麼時候做了什麼：出題、抽獎、匯出、設定" bg="bg-white" />}
         </div>
-      )}
+      }
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <section className="sticker p-6">
