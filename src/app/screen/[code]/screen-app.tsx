@@ -8,14 +8,25 @@ import { avatarBg } from "@/lib/avatars";
 import { LogoMark, MODE_EMOJI, MODE_LABEL, cx } from "@/components/ui";
 import DrawScene, { type DrawPlay } from "./draw-scene";
 import PollScene from "./poll-scene";
+import { LeaderboardScene, QuizScene } from "./quiz-scene";
 
 const W = 1920;
 const H = 1080;
 const WALL_MAX = 60;
 
-type Props = { code: string; token: string; initial: ScreenSnapshot; joinUrl: string; qr: string; pollUrl: string; pollQr: string };
+type Props = {
+  code: string;
+  token: string;
+  initial: ScreenSnapshot;
+  joinUrl: string;
+  qr: string;
+  pollUrl: string;
+  pollQr: string;
+  quizUrl: string;
+  quizQr: string;
+};
 
-export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, pollQr }: Props) {
+export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, pollQr, quizUrl, quizQr }: Props) {
   const [snap, setSnap] = useState(initial);
   const [conn, setConn] = useState<"live" | "reconnecting">("live");
   const [fresh, setFresh] = useState<Set<string>>(new Set());
@@ -64,6 +75,50 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, 
     };
   }, [pollId, pollStatus, pollCloses, pollServerTime, refreshPoll]);
 
+  /* 問答：只重抓題目狀態與作答人數；湧入時合併成每 0.5 秒最多一次 */
+  const quizId = snap.scene.type === "quiz" ? snap.scene.questionId : null;
+  const quizTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const refreshQuiz = useCallback(
+    (delay = 500) => {
+      if (!quizId || quizTimer.current) return;
+      quizTimer.current = setTimeout(async () => {
+        quizTimer.current = undefined;
+        try {
+          const r = await fetch(`/api/screen/${code}/quiz?t=${encodeURIComponent(token)}&id=${quizId}`, { cache: "no-store" });
+          const j = await r.json();
+          if (j.ok) setSnap((s) => (s.scene.type === "quiz" && s.scene.questionId === j.data.id ? { ...s, quiz: j.data } : s));
+        } catch {
+          // 保留目前畫面，下一輪再試
+        }
+      }, delay);
+    },
+    [code, token, quizId],
+  );
+  const quizStatus = snap.quiz?.status;
+  const quizCloses = snap.quiz?.closesAt ?? null;
+  const quizServerTime = snap.quiz?.serverTime ?? 0;
+  useEffect(() => {
+    if (!quizId) return;
+    // 作答中每 2 秒補抓作答人數；倒數結束時立即更新為「時間到」
+    const t = setInterval(() => refreshQuiz(), quizStatus === "open" ? 2000 : 15000);
+    const end = quizCloses ? setTimeout(() => refreshQuiz(0), Math.max(300, quizCloses - quizServerTime + 400)) : undefined;
+    return () => {
+      clearInterval(t);
+      clearTimeout(end);
+    };
+  }, [quizId, quizStatus, quizCloses, quizServerTime, refreshQuiz]);
+
+  const onLeaderboard = snap.scene.type === "leaderboard";
+  const refreshBoard = useCallback(async () => {
+    try {
+      const r = await fetch(`/api/screen/${code}/leaderboard?t=${encodeURIComponent(token)}`, { cache: "no-store" });
+      const j = await r.json();
+      if (j.ok) setSnap((s) => ({ ...s, leaderboard: j.data }));
+    } catch {
+      // 保留目前畫面
+    }
+  }, [code, token]);
+
   /* 動態報到碼：到期時重抓快照取得新碼（只在簽到牆畫面） */
   const onsiteExpires = snap.scene.type === "checkin" ? snap.onsite?.expiresAt : null;
   const onsiteServerTime = snap.onsite?.serverTime ?? 0;
@@ -80,6 +135,17 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, 
       if (id === pollId) refreshPoll();
     };
   }, [pollId, refreshPoll]);
+  const quizEvent = useRef<{ quiz: (id: string) => void; board: () => void }>({ quiz: () => {}, board: () => {} });
+  useEffect(() => {
+    quizEvent.current = {
+      quiz: (id: string) => {
+        if (id === quizId) refreshQuiz();
+      },
+      board: () => {
+        if (onLeaderboard) refreshBoard();
+      },
+    };
+  }, [quizId, refreshQuiz, onLeaderboard, refreshBoard]);
 
   /* SSE 即時事件；斷線自動重連並補抓 snapshot。SSE 失敗時每 5 秒輪詢備援。 */
   useEffect(() => {
@@ -134,10 +200,16 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, 
           case "scene.changed":
             setSnap((s) => ({ ...s, scene: msg.payload.scene, version: msg.v || s.version }));
             // 抽獎、投票畫面需要額外資料，切換時重抓快照
-            if (msg.payload.scene.type === "draw" || msg.payload.scene.type === "poll") refresh();
+            if (["draw", "poll", "quiz", "leaderboard"].includes(msg.payload.scene.type)) refresh();
             break;
           case "poll.tally":
             pollEvent.current(msg.payload.pollId);
+            break;
+          case "quiz.updated":
+            quizEvent.current.quiz(msg.payload.questionId);
+            break;
+          case "leaderboard.updated":
+            quizEvent.current.board();
             break;
           case "draw.result": {
             const drawId = msg.payload.drawId;
@@ -195,7 +267,19 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, 
   return (
     <Stage theme={snap.event.themeColor}>
       <TopBar snap={snap} conn={conn} />
-      <SceneView scene={snap.scene} snap={snap} fresh={fresh} joinUrl={joinUrl} qr={qr} bumped={bumped} play={play} pollUrl={pollUrl} pollQr={pollQr} />
+      <SceneView
+        scene={snap.scene}
+        snap={snap}
+        fresh={fresh}
+        joinUrl={joinUrl}
+        qr={qr}
+        bumped={bumped}
+        play={play}
+        pollUrl={pollUrl}
+        pollQr={pollQr}
+        quizUrl={quizUrl}
+        quizQr={quizQr}
+      />
       {toast && <JoinToast key={toast.id} p={toast} />}
     </Stage>
   );
@@ -328,8 +412,18 @@ function SceneView(props: {
   play: DrawPlay;
   pollUrl: string;
   pollQr: string;
+  quizUrl: string;
+  quizQr: string;
 }) {
   switch (props.scene.type) {
+    case "quiz":
+      return props.snap.quiz && props.snap.quiz.id === props.scene.questionId ? (
+        <QuizScene key={props.scene.questionId} data={props.snap.quiz} qr={props.quizQr} joinUrl={props.quizUrl} />
+      ) : (
+        <Loading />
+      );
+    case "leaderboard":
+      return props.snap.leaderboard ? <LeaderboardScene data={props.snap.leaderboard} /> : <Loading />;
     case "poll":
       return props.snap.poll && props.snap.poll.id === props.scene.pollId ? (
         <PollScene data={props.snap.poll} qr={props.pollQr} joinUrl={props.pollUrl} />
@@ -349,7 +443,7 @@ function SceneView(props: {
     case "idle":
       return <IdleScene {...props} />;
     default:
-      return <ComingSoon label={props.scene.type} />;
+      return <ComingSoon label="畫面" />;
   }
 }
 

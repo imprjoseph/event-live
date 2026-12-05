@@ -1,0 +1,2 @@
+ALTER TABLE "quiz_questions" ADD COLUMN "created_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "quiz_questions_event_idx" ON "quiz_questions" USING btree ("event_id","sort");

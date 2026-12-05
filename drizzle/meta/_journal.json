@@ -64,6 +64,13 @@
       "when": 1796457540174,
       "tag": "0008_polls",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796470166809,
+      "tag": "0009_quiz",
+      "breakpoints": true
     }
   ]
 }

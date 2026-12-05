@@ -308,7 +308,8 @@ export const quizQuestions = pgTable("quiz_questions", {
   openedAt: timestamp("opened_at", { withTimezone: true }),
   closesAt: timestamp("closes_at", { withTimezone: true }),
   sort: integer("sort").notNull().default(0),
-});
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("quiz_questions_event_idx").on(t.eventId, t.sort)]);
 
 export const quizAnswers = pgTable(
   "quiz_answers",

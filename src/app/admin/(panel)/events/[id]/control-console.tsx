@@ -8,7 +8,7 @@ import { setSceneAction } from "../../../actions";
 const SCENES: { scene: Scene; emoji: string; title: string; desc: string; ready: boolean }[] = [
   { scene: { type: "idle" }, emoji: "☕", title: "待機畫面", desc: "活動名稱 + 簽到 QR", ready: true },
   { scene: { type: "checkin" }, emoji: "📸", title: "簽到頭像牆", desc: "即時人數與頭像", ready: true },
-  { scene: { type: "leaderboard" }, emoji: "🏆", title: "排行榜", desc: "問答積分排名", ready: false },
+  { scene: { type: "leaderboard" }, emoji: "🏆", title: "排行榜", desc: "問答積分排名", ready: true },
   { scene: { type: "stamps" }, emoji: "🎪", title: "攤位人氣榜", desc: "各攤參觀人數排行", ready: true },
 ];
 
@@ -77,6 +77,9 @@ export default function ControlConsole({
       </div>
       {current === "poll" && (
         <p className="rounded-2xl bg-sky-soft px-4 py-3 text-sm font-bold">🗳️ 大螢幕正在顯示投票畫面，請到「即時投票」頁操作；點上方任一畫面即可切回。</p>
+      )}
+      {current === "quiz" && (
+        <p className="rounded-2xl bg-grape-soft px-4 py-3 text-sm font-bold">🧠 大螢幕正在顯示問答題目，請到「搶答問答」頁操作；點上方任一畫面即可切回。</p>
       )}
       {current === "draw" && (
         <p className="rounded-2xl bg-yellow-soft px-4 py-3 text-sm font-bold">🎁 大螢幕正在顯示抽獎畫面，請到「抽獎」頁操作；點上方任一畫面即可切回。</p>
