@@ -8,6 +8,7 @@ import { getEventByCode, getState } from "@/server/events";
 import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
 import { myWinCount } from "@/server/draw";
 import { openPollCount } from "@/server/polls";
+import { quizLive } from "@/server/quiz";
 import Link from "next/link";
 import LiveBanner from "./live-banner";
 
@@ -34,9 +35,10 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
     ? await Promise.all([listBooths(event.id), myStampBoothIds(me.id)])
     : [[], new Set<string>()];
   const stampGoal = effectiveGoal(event.stampGoal, boothList.length);
-  const [wins, openPolls] = await Promise.all([
+  const [wins, openPolls, quizOn] = await Promise.all([
     event.modules.draw ? myWinCount(me.id) : 0,
     event.modules.poll ? openPollCount(event.id) : 0,
+    event.modules.quiz ? quizLive(event.id) : false,
   ]);
   const enabled: Record<(typeof TILES)[number]["key"], boolean> = {
     poll: event.modules.poll,
@@ -147,7 +149,27 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
                     {openPolls ? "投票中" : "看結果"}
                   </span>
                 </Link>
-              ) : t.key === "stamps" ? (
+              ) : t.key === "quiz" ? (
+                <Link
+                  key={t.key}
+                  href={`/e/${event.code}/quiz`}
+                  className={`sticker focus-ring relative flex min-h-36 flex-col justify-between p-4 transition-transform animate-rise hover:-translate-y-0.5 ${t.bg}`}
+                  style={{ animationDelay: `${0.05 * i}s` }}
+                >
+                  <span className="text-4xl" aria-hidden>
+                    {t.emoji}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-black">{t.title}</h3>
+                    <p className="text-sm font-semibold text-ink-soft">{quizOn ? "題目出來了，快搶答！" : t.desc}</p>
+                  </div>
+                  <span
+                    className={`absolute right-3 top-3 rounded-full border-2 border-ink px-2 text-xs font-black ${quizOn ? "bg-pink text-white" : "bg-white"}`}
+                  >
+                    {quizOn ? "作答中" : "看排名"}
+                  </span>
+                </Link>
+              ) : (
                 <Link
                   key={t.key}
                   href={`/e/${event.code}/stamps`}
@@ -167,23 +189,6 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
                     {mine.size >= stampGoal && boothList.length ? "已集滿 🏅" : "開放中"}
                   </span>
                 </Link>
-              ) : (
-              <div
-                key={t.key}
-                className={`sticker relative flex min-h-36 flex-col justify-between p-4 animate-rise ${t.bg}`}
-                style={{ animationDelay: `${0.05 * i}s` }}
-              >
-                <span className="text-4xl" aria-hidden>
-                  {t.emoji}
-                </span>
-                <div>
-                  <h3 className="text-lg font-black">{t.title}</h3>
-                  <p className="text-sm font-semibold text-ink-soft">{t.desc}</p>
-                </div>
-                <span className="absolute right-3 top-3 rounded-full border-2 border-ink bg-white px-2 text-xs font-bold">
-                  即將開放
-                </span>
-              </div>
               ),
             )}
           </div>

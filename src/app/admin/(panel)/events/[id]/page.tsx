@@ -9,6 +9,7 @@ import { baseUrl } from "@/lib/url";
 import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
 import { listPrizes } from "@/server/draw";
 import { listPolls, pollStatus } from "@/server/polls";
+import { listQuestions, quizStatus } from "@/server/quiz";
 import { checkinCount, getEventById, getState, onlineCount, recentCheckins } from "@/server/events";
 import { rotateScreenTokenAction, updateEventAction } from "../../../actions";
 import ControlConsole from "./control-console";
@@ -42,7 +43,11 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
   ]);
   const booths = event.boothsEnabled ? await listBooths(event.id) : [];
   const boothStats = event.boothsEnabled ? await boothSummary(event.id, effectiveGoal(event.stampGoal, booths.length)) : null;
-  const [prizeList, pollList] = await Promise.all([event.modules.draw ? listPrizes(event.id) : [], event.modules.poll ? listPolls(event.id) : []]);
+  const [prizeList, pollList, quizList] = await Promise.all([
+    event.modules.draw ? listPrizes(event.id) : [],
+    event.modules.poll ? listPolls(event.id) : [],
+    event.modules.quiz ? listQuestions(event.id) : [],
+  ]);
   const prizeTotals = prizeList.reduce((a, p) => ({ qty: a.qty + p.quantity, won: a.won + p.won, claimed: a.claimed + p.claimed }), { qty: 0, won: 0, claimed: 0 });
   const joinUrl = `${base}/e/${event.code}`;
   const screenUrl = `${base}/screen/${event.code}?t=${event.screenToken}`;
@@ -80,7 +85,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
-      {(boothStats || event.modules.poll || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
+      {(boothStats || event.modules.poll || event.modules.quiz || event.modules.draw || event.modules.desk || event.modules.onsite || event.modules.reg) && (
         <div className="grid gap-4 md:grid-cols-3">
           {boothStats && (
             <ModuleCard
@@ -98,6 +103,19 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               title="即時投票"
               desc={pollList.length ? `${pollList.length} 題・${pollList.filter((p) => pollStatus(p) === "open").length} 題投票中` : "尚未建立題目，點此新增"}
               bg="bg-sky-soft"
+            />
+          )}
+          {event.modules.quiz && (
+            <ModuleCard
+              href={`/admin/events/${event.id}/quiz`}
+              emoji="🧠"
+              title="搶答問答"
+              desc={
+                quizList.length
+                  ? `${quizList.length} 題・已公布 ${quizList.filter((q) => q.status === "revealed").length} 題${quizList.some((q) => quizStatus(q) === "open") ? "・作答中" : ""}`
+                  : "尚未建立題目，點此新增"
+              }
+              bg="bg-grape-soft"
             />
           )}
           {event.modules.draw && (

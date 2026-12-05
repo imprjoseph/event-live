@@ -10,7 +10,8 @@ config();
 
 import { eq } from "drizzle-orm";
 import { getDb } from "../src/db";
-import { adminUsers, booths, eventMembers, eventState, events, participants, pollOptions, polls, prizes, registrations, stamps, type CheckinField } from "../src/db/schema";
+import { adminUsers, booths, eventMembers, eventState, events, participants, pollOptions, polls, prizes, quizQuestions, registrations, stamps, type CheckinField } from "../src/db/schema";
+import { optionId } from "../src/lib/quiz-options";
 import bcrypt from "bcryptjs";
 import { AVATARS } from "../src/lib/avatars";
 import { DEFAULT_CHECKIN_FIELDS } from "../src/lib/checkin-validate";
@@ -96,6 +97,18 @@ async function ensurePrizes(db: Db, code: string, list: PrizeSeed[]) {
 
 type Db = Awaited<ReturnType<typeof getDb>>;
 
+/** 示範問答（準備中，到後台「搶答問答」按出題）。選項開頭「*」為正解 */
+async function seedQuiz(db: Db, eventId: string, list: { prompt: string; kind?: "single" | "multi" | "truefalse"; lines: string[] }[]) {
+  await db.insert(quizQuestions).values(
+    list.map((d, sort) => {
+      const kind = d.kind ?? "single";
+      const opts = kind === "truefalse" ? d.lines.map((l, i) => ({ id: i === 0 ? "t" : "f", label: l.replace(/^\*\s*/, "") })) : d.lines.map((l) => ({ id: optionId(), label: l.replace(/^\*\s*/, "") }));
+      const correct = opts.filter((_, i) => d.lines[i].startsWith("*")).map((o) => o.id);
+      return { eventId, prompt: d.prompt, kind, options: opts, correct, timeLimitSec: 20, points: 1000, sort };
+    }),
+  );
+}
+
 async function seedGala(db: Db, adminId: string) {
 
   const start = new Date();
@@ -140,6 +153,11 @@ async function seedGala(db: Db, adminId: string) {
     }),
   );
 
+  await seedQuiz(db, event.id, [
+    { prompt: "公司今年的吉祥物是哪一種動物？", lines: ["🐼 熊貓", "* 🦊 狐狸", "🐧 企鵝", "🐨 無尾熊"] },
+    { prompt: "尾牙的「牙」原本指的是祭拜土地公的儀式。", kind: "truefalse", lines: ["* ⭕ 對", "❌ 錯"] },
+    { prompt: "今晚的抽獎獎品有哪些？（複選）", kind: "multi", lines: ["* 🎮 遊戲主機", "🚗 汽車", "* ✈️ 機票", "* 💵 現金紅包"] },
+  ]);
   console.log(`✓ 建立示範活動「${event.name}」與 ${NAMES.length} 位示範參與者`);
   console.log("  手機入口：/e/demo");
   console.log("  大螢幕：請登入後台 → 活動 → 開啟大螢幕");
@@ -324,6 +342,11 @@ async function seedForum(db: Db, adminId: string) {
         }),
       );
   }
+  await seedQuiz(db, event.id, [
+    { prompt: "生成式 AI 中的「LLM」代表什麼？", lines: ["Low Latency Machine", "* Large Language Model", "Linear Logic Module", "Local Learning Mesh"] },
+    { prompt: "下列哪些屬於零信任資安的原則？（複選）", kind: "multi", lines: ["* 永不信任，持續驗證", "* 最小權限存取", "內網裝置一律信任", "* 假設已遭入侵"] },
+    { prompt: "雲端「隨用隨付」代表閒置資源也不會產生任何費用。", kind: "truefalse", lines: ["⭕ 對", "* ❌ 錯"] },
+  ]);
   console.log(`✓ 建立研討會示範活動「${event.name}」：${list.length} 位參與者，11 位已現場報到，報名 ${people.length} 人`);
   console.log("  現場報到入口：/e/forum/onsite（報到碼請到後台 → 現場自助報到查看）");
 }

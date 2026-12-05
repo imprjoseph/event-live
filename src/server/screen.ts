@@ -9,6 +9,7 @@ import { ANIMATION_LABEL, POOL_LABEL, eligibleIds, getPrize, pickRandom } from "
 import { currentOnsiteCode } from "@/lib/onsite-code";
 import { onsiteCount } from "./onsite";
 import { pollSnapshot } from "./polls";
+import { quizSnapshot } from "./quiz";
 import { checkinCount, getEventByCode, getState, onlineCount, recentCheckins, type EventRow } from "./events";
 
 export async function requireScreen(code: string, token: string | null): Promise<EventRow> {
@@ -19,7 +20,7 @@ export async function requireScreen(code: string, token: string | null): Promise
 
 export async function screenSnapshot(event: EventRow) {
   const state0 = await getState(event.id);
-  const [state, count, online, wall, booths, draw, verified, poll] = await Promise.all([
+  const [state, count, online, wall, booths, draw, verified, poll, quiz] = await Promise.all([
     Promise.resolve(state0),
     checkinCount(event.id),
     onlineCount(event.id),
@@ -30,6 +31,7 @@ export async function screenSnapshot(event: EventRow) {
     drawSnapshot(event, state0.scene),
     event.modules.onsite ? onsiteCount(event.id) : Promise.resolve(0),
     pollSnapshot(event, state0.scene),
+    quizSnapshot(event, state0.scene),
   ]);
   // 大螢幕在會場內，可以顯示報到碼（動態碼到期前由前端重抓快照）
   const code = event.modules.onsite ? currentOnsiteCode(event) : null;
@@ -52,6 +54,8 @@ export async function screenSnapshot(event: EventRow) {
     booths,
     draw,
     poll,
+    quiz: quiz.quiz,
+    leaderboard: quiz.leaderboard,
     onsite: code ? { ...code, verified, serverTime: Date.now() } : null,
   };
 }

@@ -17,7 +17,7 @@ export default async function EntryPage({ params, searchParams }: PageProps<"/e/
   // 只允許導回本活動的攤位頁、現場報到頁或投票頁，避免被當成任意跳轉
   const rawNext = (await searchParams).next;
   const next =
-    typeof rawNext === "string" && new RegExp(`^/e/${event.code}/(b/[a-z0-9]{4,16}|onsite|poll)$`).test(rawNext) ? rawNext : null;
+    typeof rawNext === "string" && new RegExp(`^/e/${event.code}/(b/[a-z0-9]{4,16}|onsite|poll|quiz)$`).test(rawNext) ? rawNext : null;
   if (await getMe(event.id)) redirect(next ?? `/e/${event.code}/home`);
 
   const dateText = event.startsAt
