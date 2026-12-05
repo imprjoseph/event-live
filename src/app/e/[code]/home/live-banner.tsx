@@ -109,7 +109,10 @@ export default function LiveBanner({
       {offline && (
         <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold">📡 連線不穩，正在重新連線…</p>
       )}
-      <div className={cx("sticker flex items-center gap-3 p-4", l.tone, flash && "animate-pop")}>
+      <BannerShell
+        href={scene.type === "poll" ? `/e/${code}/poll?id=${scene.pollId}` : null}
+        className={cx("sticker flex items-center gap-3 p-4", l.tone, flash && "animate-pop")}
+      >
         <span className="relative flex h-3 w-3 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pink opacity-75" />
           <span className="relative inline-flex h-3 w-3 rounded-full bg-pink" />
@@ -121,7 +124,18 @@ export default function LiveBanner({
           <span className="mr-1 text-xs font-black tracking-wider text-pink">LIVE</span>
           {l.text}
         </p>
-      </div>
+        {scene.type === "poll" && <span className="ml-auto shrink-0 rounded-full border-2 border-ink bg-pink px-3 py-1 text-sm font-black text-white">去投票 →</span>}
+      </BannerShell>
     </div>
+  );
+}
+
+function BannerShell({ href, className, children }: { href: string | null; className: string; children: React.ReactNode }) {
+  return href ? (
+    <Link href={href} className={cx("focus-ring", className)}>
+      {children}
+    </Link>
+  ) : (
+    <div className={className}>{children}</div>
   );
 }

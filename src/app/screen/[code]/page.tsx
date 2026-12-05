@@ -29,6 +29,7 @@ export default async function ScreenPage({ params, searchParams }: PageProps<"/s
   const snap = await screenSnapshot(event);
   // 開啟現場自助報到時，大螢幕 QR 直接導向報到頁（未簽到者可一次完成簽到＋報到）
   const joinUrl = `${await baseUrl()}/e/${event.code}${event.modules.onsite ? "/onsite" : ""}`;
-  const qr = await qrSvg(joinUrl);
-  return <ScreenApp code={event.code} token={token!} initial={snap} joinUrl={joinUrl} qr={qr} />;
+  const pollUrl = `${await baseUrl()}/e/${event.code}/poll`;
+  const [qr, pollQr] = await Promise.all([qrSvg(joinUrl), event.modules.poll ? qrSvg(pollUrl) : Promise.resolve("")]);
+  return <ScreenApp code={event.code} token={token!} initial={snap} joinUrl={joinUrl} qr={qr} pollUrl={pollUrl} pollQr={pollQr} />;
 }
