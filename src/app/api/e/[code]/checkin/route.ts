@@ -19,8 +19,9 @@ import { ONSITE_GUESS, SELF_CHECKIN, announceOnsite, selfVerify } from "@/server
 export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[code]/checkin">) => {
   const { code } = await ctx.params;
   const ip = await clientIp();
-  // 同一 IP（例如公司 NAT）可能有很多人，上限放寬；主要防止腳本洗資料
-  await rateLimit(`checkin:ip:${ip}`, 120, 60);
+  // 會場 Wi-Fi／公司 NAT 時全場共用一個 IP，開場 1 分鐘內可能湧入數百人；
+  // 重複簽到由資料庫唯一約束擋下，這裡只防止腳本大量洗資料
+  await rateLimit(`checkin:ip:${ip}`, 600, 60);
 
   const event = await getEventByCode(code);
   if (!event) throw err.notFound("找不到這個活動，請確認 QR Code 是否正確");

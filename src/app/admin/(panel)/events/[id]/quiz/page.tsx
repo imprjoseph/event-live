@@ -22,6 +22,7 @@ export const metadata: Metadata = { title: "搶答問答" };
 
 const STATUS = {
   draft: { t: "準備中", c: "bg-white" },
+  ready: { t: "⏳ 預備倒數", c: "bg-yellow" },
   open: { t: "● 作答中", c: "bg-mint text-white" },
   closed: { t: "時間到", c: "bg-pink text-white" },
   revealed: { t: "已公布", c: "bg-ink text-white" },
@@ -60,7 +61,7 @@ export default async function QuizPage({ params }: PageProps<"/admin/events/[id]
   const [list, state, board] = await Promise.all([listQuestions(event.id), getState(event.id), getBoard(event.id)]);
   const stats = await questionStats(list.map((q) => q.id));
   const onScreen = state.scene.type === "quiz" ? state.scene.questionId : null;
-  const anyOpen = list.some((q) => quizStatus(q) === "open");
+  const anyOpen = list.some((q) => quizStatus(q) === "open" || quizStatus(q) === "ready");
   const totalAnswers = [...stats.values()].reduce((a, s) => a + s.total, 0);
 
   return (
@@ -183,7 +184,7 @@ export default async function QuizPage({ params }: PageProps<"/admin/events/[id]
 
                 {canEdit && (
                   <div className="flex flex-wrap items-center gap-4 border-t-2 border-dashed border-ink/15 pt-3 text-sm font-bold">
-                    {status !== "open" && (
+                    {status !== "open" && status !== "ready" && (
                       <details className="w-full">
                         <summary className="cursor-pointer text-ink-soft hover:text-ink">✏️ 編輯題目</summary>
                         <div className="mt-4">

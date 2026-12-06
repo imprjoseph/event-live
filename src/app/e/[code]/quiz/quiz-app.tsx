@@ -34,7 +34,7 @@ export default function QuizApp({
   const [offline, setOffline] = useState(false);
   const version = useRef(initialVersion);
   const scene = useRef<Scene>(initialScene);
-  const open = useRef(initial.current?.status === "open");
+  const open = useRef(initial.current?.status === "open" || initial.current?.status === "ready");
   const skew = useRef(0);
   useEffect(() => {
     skew.current = initial.serverTime - Date.now();
@@ -44,10 +44,11 @@ export default function QuizApp({
     const r = await api<PhoneQuiz>(`/api/e/${code}/quiz`, { code, retries: 1 });
     if (r.ok) {
       skew.current = r.data.serverTime - Date.now();
-      open.current = r.data.current?.status === "open";
+      const live = r.data.current?.status === "open" || r.data.current?.status === "ready";
+      open.current = live;
       setData((prev) => {
         // 新題目震動提醒（瀏覽器只允許使用者點過頁面後震動）
-        if (r.data.current?.id !== prev.current?.id && r.data.current?.status === "open" && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(80);
+        if (r.data.current?.id !== prev.current?.id && live && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(80);
         return r.data;
       });
       setOffline(false);
@@ -140,8 +141,10 @@ function QuestionCard({
   onAnswered: (mine: Current["mine"]) => void;
 }) {
   const left = useCountdown(q.closesAt, skew);
-  // 本機倒數歸零即鎖定（伺服器另有寬限，晚到的封包仍會被接受）
-  const status = q.status === "open" && left === 0 ? "closed" : q.status;
+  const readyLeft = useCountdown(q.opensAt, skew);
+  // 預備倒數歸零即開放作答；作答倒數歸零即鎖定（伺服器另有寬限，晚到的封包仍會被接受）
+  const base = q.status === "ready" && readyLeft === 0 ? "open" : q.status;
+  const status = base === "open" && left === 0 ? "closed" : base;
   const [picked, setPicked] = useState<string[]>([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,6 +175,21 @@ function QuestionCard({
   const mine = new Set(q.mine?.choice ?? []);
   const correct = new Set(q.correct ?? []);
   const canAnswer = status === "open" && !q.mine;
+
+  if (status === "ready") {
+    return (
+      <article className="sticker bg-yellow p-6 text-center animate-rise" aria-live="polite">
+        <p className="inline-block rounded-full border-2 border-ink bg-grape px-3 py-0.5 text-sm font-black text-white">
+          第 {q.number} 題 / 共 {q.of} 題・{q.points} 分
+        </p>
+        <p className="mt-4 text-xl font-black">準備好！題目即將出現</p>
+        <p key={readyLeft} className="mt-2 font-display text-[96px] font-bold leading-none animate-pop">
+          {readyLeft ?? "…"}
+        </p>
+        <p className="mt-3 text-sm font-bold text-ink-soft">倒數結束才開始計時，越快答對分數越高</p>
+      </article>
+    );
+  }
 
   return (
     <article className="sticker space-y-4 bg-white p-5 animate-rise">

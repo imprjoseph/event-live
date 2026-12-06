@@ -97,16 +97,19 @@ export default function ScreenApp({ code, token, initial, joinUrl, qr, pollUrl, 
   const quizStatus = snap.quiz?.status;
   const quizCloses = snap.quiz?.closesAt ?? null;
   const quizServerTime = snap.quiz?.serverTime ?? 0;
+  const quizOpens = snap.quiz?.opensAt ?? null;
   useEffect(() => {
     if (!quizId) return;
-    // 作答中每 2 秒補抓作答人數；倒數結束時立即更新為「時間到」
-    const t = setInterval(() => refreshQuiz(), quizStatus === "open" ? 2000 : 15000);
+    // 作答中每 2 秒補抓作答人數；預備倒數結束、作答倒數結束時立即更新
+    const t = setInterval(() => refreshQuiz(), quizStatus === "open" || quizStatus === "ready" ? 2000 : 15000);
+    const start = quizOpens ? setTimeout(() => refreshQuiz(0), Math.max(300, quizOpens - quizServerTime + 400)) : undefined;
     const end = quizCloses ? setTimeout(() => refreshQuiz(0), Math.max(300, quizCloses - quizServerTime + 400)) : undefined;
     return () => {
       clearInterval(t);
+      clearTimeout(start);
       clearTimeout(end);
     };
-  }, [quizId, quizStatus, quizCloses, quizServerTime, refreshQuiz]);
+  }, [quizId, quizStatus, quizCloses, quizOpens, quizServerTime, refreshQuiz]);
 
   const onLeaderboard = snap.scene.type === "leaderboard";
   const refreshBoard = useCallback(async () => {
