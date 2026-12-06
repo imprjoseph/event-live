@@ -7,7 +7,15 @@ import { publish } from "@/lib/realtime";
 import type { EventRow } from "./events";
 
 export type QuizRow = typeof quizQuestions.$inferSelect;
-export type QuizStatus = "draft" | "open" | "closed" | "revealed";
+/** ready = 已出題、預備倒數中（opened_at 在未來），倒數結束才開始作答 */
+export type QuizStatus = "draft" | "ready" | "open" | "closed" | "revealed";
+
+/**
+ * 從手機輪詢較慢的畫面（待機、簽到牆…）直接出題時，先預備倒數再開始作答，
+ * 讓每支手機都有時間切換成快速輪詢、看到題目，不會一出題就少掉好幾秒。
+ * 必須大於待機時的手機輪詢間隔（POLL_MS.home.idle 10 秒）。
+ */
+export const READY_MS = 10_000;
 
 export const QUIZ_KIND_LABEL = { single: "單選", multi: "複選", truefalse: "是非" } as const;
 export const TRUE_FALSE: QuizOption[] = [
@@ -18,8 +26,9 @@ export const TRUE_FALSE: QuizOption[] = [
 export const ANSWER_GRACE_MS = 1_500;
 
 /** 設了倒數的題目，時間到就視為已截止（不必等排程改狀態） */
-export function quizStatus(q: Pick<QuizRow, "status" | "closesAt">, now = Date.now()): QuizStatus {
+export function quizStatus(q: Pick<QuizRow, "status" | "closesAt"> & { openedAt?: Date | null }, now = Date.now()): QuizStatus {
   if (q.status === "open" && q.closesAt && q.closesAt.getTime() <= now) return "closed";
+  if (q.status === "open" && q.openedAt && q.openedAt.getTime() > now) return "ready";
   return q.status;
 }
 
@@ -203,6 +212,7 @@ export async function submitAnswer(event: EventRow, q: QuizRow, participantId: s
   if (q.status !== "open" || !q.openedAt || (q.closesAt && now > q.closesAt.getTime() + ANSWER_GRACE_MS)) {
     throw err.bad("時間到！這題已停止作答", "quiz_closed");
   }
+  if (now < q.openedAt.getTime()) throw err.bad("倒數結束才能作答喔！", "quiz_not_open");
   const picked = validateChoice(q, choice);
   const elapsedMs = Math.min(Math.max(0, now - q.openedAt.getTime()), q.timeLimitSec * 1000);
   const isCorrect = sameChoice(picked, q.correct);
@@ -283,7 +293,9 @@ export async function quizScreenData(event: EventRow, questionId: string) {
     of: list.length,
     timeLimitSec: q.timeLimitSec,
     points: q.points,
-    closesAt: q.closesAt && status === "open" ? q.closesAt.getTime() : null,
+    closesAt: q.closesAt && (status === "open" || status === "ready") ? q.closesAt.getTime() : null,
+    /** 預備倒數中：開始作答的時間（大螢幕自行倒數，到點顯示選項） */
+    opensAt: status === "ready" && q.openedAt ? q.openedAt.getTime() : null,
     serverTime: now,
     options: q.options,
     answered: tally.total,
@@ -342,7 +354,8 @@ export async function phoneQuiz(event: EventRow, participantId: string) {
       of: cur.total,
       timeLimitSec: q.timeLimitSec,
       points: q.points,
-      closesAt: q.closesAt && status === "open" ? q.closesAt.getTime() : null,
+      closesAt: q.closesAt && (status === "open" || status === "ready") ? q.closesAt.getTime() : null,
+      opensAt: status === "ready" && q.openedAt ? q.openedAt.getTime() : null,
       options: q.options,
       mine: ans ? { choice: ans.choice, elapsedMs: ans.elapsedMs, ...(revealed ? { isCorrect: ans.isCorrect, score: ans.score } : {}) } : null,
       correct: revealed ? q.correct : null,

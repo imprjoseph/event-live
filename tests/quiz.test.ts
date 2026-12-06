@@ -53,6 +53,13 @@ describe("選項解析與計分", () => {
     expect(quizStatus({ status: "open", closesAt: new Date(t) }, t)).toBe("closed");
     expect(quizStatus({ status: "revealed", closesAt: new Date(t - 5) }, t)).toBe("revealed");
   });
+
+  it("出題時間在未來為預備倒數；提前截止仍視為截止", () => {
+    const t = 1_800_000_000_000;
+    expect(quizStatus({ status: "open", openedAt: new Date(t + 5_000), closesAt: new Date(t + 25_000) }, t)).toBe("ready");
+    expect(quizStatus({ status: "open", openedAt: new Date(t), closesAt: new Date(t + 20_000) }, t)).toBe("open");
+    expect(quizStatus({ status: "open", openedAt: new Date(t + 5_000), closesAt: new Date(t) }, t)).toBe("closed");
+  });
 });
 
 describe("問答流程", () => {
@@ -60,9 +67,12 @@ describe("問答流程", () => {
   let pids: string[];
   const db = () => getDb();
 
+  // 「目前題目」依出題時間排序；連續建立的題目可能落在同一毫秒，所以每題至少晚 1 毫秒
+  let lastOpened = 0;
   async function makeQuestion(values: Partial<typeof quizQuestions.$inferInsert> = {}): Promise<QuizRow> {
     const d = await db();
-    const now = Date.now();
+    const now = Math.max(Date.now(), lastOpened + 1);
+    lastOpened = now;
     const [q] = await d
       .insert(quizQuestions)
       .values({
@@ -126,6 +136,18 @@ describe("問答流程", () => {
     const mine = rows.find((r) => r.participantId === pids[0])!;
     expect(mine).toMatchObject({ isCorrect: true, score: 900, elapsedMs: 4_000 });
     expect(rows.find((r) => r.participantId === pids[1])).toMatchObject({ isCorrect: false, score: 0 });
+  });
+
+  it("預備倒數中拒絕作答，倒數結束後從 0 秒開始計時", async () => {
+    const opensAt = Date.now() + 10_000;
+    const q = await makeQuestion({ openedAt: new Date(opensAt), closesAt: new Date(opensAt + 20_000) });
+    await expect(submitAnswer(event, q, pids[0], ["b"], opensAt - 1)).rejects.toThrow("倒數結束");
+    const r = await submitAnswer(event, q, pids[0], ["b"], opensAt + 2_000);
+    expect(r).toMatchObject({ status: "created", elapsedMs: 2_000 });
+    // 與後台截止相同：截止與出題時間都拉回現在，之後出的題目才會是「目前題目」
+    const now = new Date();
+    await (await db()).update(quizQuestions).set({ status: "closed", openedAt: now, closesAt: now }).where(eq(quizQuestions.id, q.id));
+    invalidateQuiz(event.id);
   });
 
   it("尚未開始、截止（含寬限）後拒絕作答", async () => {

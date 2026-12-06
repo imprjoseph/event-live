@@ -135,7 +135,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
               title="搶答問答"
               desc={
                 quizList.length
-                  ? `${quizList.length} 題・已公布 ${quizList.filter((q) => q.status === "revealed").length} 題${quizList.some((q) => quizStatus(q) === "open") ? "・作答中" : ""}`
+                  ? `${quizList.length} 題・已公布 ${quizList.filter((q) => q.status === "revealed").length} 題${quizList.some((q) => ["open", "ready"].includes(quizStatus(q))) ? "・作答中" : ""}`
                   : "尚未建立題目，點此新增"
               }
               bg="bg-grape-soft"

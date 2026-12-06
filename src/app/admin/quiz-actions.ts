@@ -11,7 +11,7 @@ import { ApiError, clientIp } from "@/lib/http";
 import { POINTS, QUIZ_MAX_OPTIONS, TIME_LIMITS, optionId, parseQuizLines } from "@/lib/quiz-options";
 import { publish } from "@/lib/realtime";
 import { getEventById, getState, invalidateStateCache } from "@/server/events";
-import { TRUE_FALSE, answerCount, getQuestion, invalidateQuiz, quizStatus, rescore } from "@/server/quiz";
+import { READY_MS, TRUE_FALSE, answerCount, getQuestion, invalidateQuiz, quizStatus, rescore } from "@/server/quiz";
 import type { FormState } from "./actions";
 
 function fail(e: unknown): FormState {
@@ -122,7 +122,7 @@ export async function updateQuestionAction(eventId: string, questionId: string, 
     const { admin } = await requireEventRole(eventId, "admin");
     await loadEvent(eventId);
     const q = await loadQuestion(eventId, questionId);
-    if (quizStatus(q) === "open") return { error: "作答進行中不能編輯，請先截止" };
+    if (quizStatus(q) === "open" || quizStatus(q) === "ready") return { error: "作答進行中不能編輯，請先截止" };
     const input = formSchema.parse(Object.fromEntries(form));
     const answers = await answerCount(questionId);
     const sameShape = input.kind === q.kind && (input.kind === "truefalse" || input.lines.length === q.options.length);
@@ -162,11 +162,20 @@ export async function deleteQuestionAction(eventId: string, questionId: string) 
 /* ------------------------------ 主持人操作 ------------------------------ */
 
 /** 截止其他還在作答中的題目（一次只進行一題） */
+/**
+ * 截止／公布時把截止時間拉回現在；預備倒數中就被停止的題目，出題時間也拉回現在，
+ * 避免它的（未來的）出題時間比下一題晚，被誤認為「目前題目」。
+ */
+const stopNow = {
+  closesAt: sql`least(coalesce(${quizQuestions.closesAt}, now()), now())`,
+  openedAt: sql`least(${quizQuestions.openedAt}, now())`,
+};
+
 async function closeOthers(eventId: string, exceptId: string) {
   const db = await getDb();
   const rows = await db
     .update(quizQuestions)
-    .set({ status: "closed", closesAt: sql`least(coalesce(${quizQuestions.closesAt}, now()), now())` })
+    .set({ status: "closed", ...stopNow })
     .where(and(eq(quizQuestions.eventId, eventId), eq(quizQuestions.status, "open"), sql`${quizQuestions.id} <> ${exceptId}`))
     .returning({ id: quizQuestions.id });
   for (const r of rows) invalidateQuiz(eventId, r.id);
@@ -181,20 +190,24 @@ export async function openQuestionAction(eventId: string, questionId: string, op
     if (q.status !== "draft") return { error: "這題已出過；要重出請先「清除作答」" };
     const show = z.boolean().parse(opts.show);
     await closeOthers(eventId, questionId);
+    // 手機只在大螢幕是問答／排行榜時快速輪詢；從其他畫面出題時先預備倒數，讓全場手機都跟上
+    const { scene } = await getState(eventId);
+    const phonesReady = scene.type === "quiz" || scene.type === "leaderboard";
     const now = new Date();
+    const openAt = new Date(now.getTime() + (phonesReady ? 0 : READY_MS));
     const db = await getDb();
     // 只有仍在準備中的題目才會被開啟，連按兩次不會重設倒數
     const opened = await db
       .update(quizQuestions)
-      .set({ status: "open", openedAt: now, closesAt: new Date(now.getTime() + q.timeLimitSec * 1000) })
+      .set({ status: "open", openedAt: openAt, closesAt: new Date(openAt.getTime() + q.timeLimitSec * 1000) })
       .where(and(eq(quizQuestions.id, questionId), eq(quizQuestions.status, "draft")))
       .returning({ id: quizQuestions.id });
     if (!opened[0]) return { error: "這題已出過" };
     if (show) await setScene(eventId, { type: "quiz", questionId });
     await announce(eventId, questionId);
-    await audit(eventId, actor(admin), "quiz.open", { questionId, seconds: q.timeLimitSec, show }, await clientIp());
+    await audit(eventId, actor(admin), "quiz.open", { questionId, seconds: q.timeLimitSec, show, ...(phonesReady ? {} : { readySec: READY_MS / 1000 }) }, await clientIp());
     refresh(eventId);
-    return { ok: `開始作答，${q.timeLimitSec} 秒後截止` };
+    return { ok: phonesReady ? `開始作答，${q.timeLimitSec} 秒後截止` : `預備倒數 ${READY_MS / 1000} 秒後開始作答（${q.timeLimitSec} 秒）` };
   } catch (e) {
     return fail(e);
   }
@@ -207,7 +220,7 @@ export async function closeQuestionAction(eventId: string, questionId: string): 
     const db = await getDb();
     await db
       .update(quizQuestions)
-      .set({ status: "closed", closesAt: sql`least(coalesce(${quizQuestions.closesAt}, now()), now())` })
+      .set({ status: "closed", ...stopNow })
       .where(and(eq(quizQuestions.id, questionId), eq(quizQuestions.status, "open")));
     await announce(eventId, questionId);
     await audit(eventId, actor(admin), "quiz.close", { questionId, answers: await answerCount(questionId) }, await clientIp());
@@ -227,7 +240,7 @@ export async function revealQuestionAction(eventId: string, questionId: string):
     const db = await getDb();
     await db
       .update(quizQuestions)
-      .set({ status: "revealed", closesAt: sql`least(coalesce(${quizQuestions.closesAt}, now()), now())` })
+      .set({ status: "revealed", ...stopNow })
       .where(eq(quizQuestions.id, questionId));
     await announce(eventId, questionId, { leaderboard: true });
     await audit(eventId, actor(admin), "quiz.reveal", { questionId, answers: await answerCount(questionId) }, await clientIp());

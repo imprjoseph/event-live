@@ -5,7 +5,7 @@ import { Alert, cx } from "@/components/ui";
 import type { FormState } from "@/app/admin/actions";
 import { closeQuestionAction, openQuestionAction, revealQuestionAction, showLeaderboardAction, showQuestionAction } from "@/app/admin/quiz-actions";
 
-type Status = "draft" | "open" | "closed" | "revealed";
+type Status = "draft" | "ready" | "open" | "closed" | "revealed";
 
 function useRun() {
   const [pending, start] = useTransition();
@@ -49,7 +49,7 @@ export default function QuizControls({
             </label>
           </>
         )}
-        {status === "open" && (
+        {(status === "open" || status === "ready") && (
           <button
             type="button"
             disabled={pending}
@@ -59,7 +59,7 @@ export default function QuizControls({
             ⏹ 提前截止
           </button>
         )}
-        {(status === "open" || status === "closed") && (
+        {(status === "open" || status === "ready" || status === "closed") && (
           <button
             type="button"
             disabled={pending}

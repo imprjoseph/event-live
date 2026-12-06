@@ -12,9 +12,38 @@ const MEDAL = ["🥇", "🥈", "🥉"];
 /** 大螢幕問答：題目＋大倒數；時間到顯示「時間到」；公布後揭曉正解、分布與最快答對 */
 export function QuizScene({ data, qr, joinUrl }: { data: QuizScreenData; qr: string; joinUrl: string }) {
   const left = useCountdown(data.closesAt, data.serverTime);
-  const status = data.status === "open" && left === 0 ? "closed" : data.status;
+  const readyLeft = useCountdown(data.opensAt, data.serverTime);
+  const base = data.status === "ready" && readyLeft === 0 ? "open" : data.status;
+  const status = base === "open" && left === 0 ? "closed" : base;
   const reveal = data.reveal;
   const maxCount = reveal ? Math.max(1, ...data.options.map((o) => reveal.counts[o.id] ?? 0)) : 1;
+
+  if (status === "ready") {
+    return (
+      <>
+        <section className="absolute left-16 right-[540px] top-[140px] bottom-14 flex flex-col items-center justify-center text-center">
+          <span className="rounded-full border-[4px] border-[#1c1530] bg-grape px-6 py-1.5 font-display text-[30px] font-bold shadow-[0_5px_0_#1c1530]">
+            Q{data.number} / {data.of}・{data.points} 分
+          </span>
+          <p className="mt-8 text-[64px] font-black [text-shadow:0_6px_0_#1c1530]">準備好！題目即將出現</p>
+          <p
+            key={readyLeft}
+            className="mt-6 grid h-[300px] w-[300px] animate-pop place-items-center rounded-full border-[8px] border-[#1c1530] bg-yellow font-display text-[180px] font-bold leading-none text-ink shadow-[0_12px_0_#1c1530]"
+          >
+            {readyLeft ?? "…"}
+          </p>
+          <p className="mt-8 text-[30px] font-bold text-white/70">打開手機的問答頁，倒數結束就開始計時</p>
+        </section>
+        <aside className="absolute right-16 top-[140px] bottom-14 flex w-[430px] flex-col items-center justify-center">
+          <div className="rounded-[28px] border-[5px] border-[#1c1530] bg-white p-3 shadow-[0_8px_0_#1c1530]">
+            <div style={{ width: 260, height: 260 }} className="[&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+          </div>
+          <p className="mt-4 text-[30px] font-black">📱 掃碼作答</p>
+          <p className="max-w-[430px] truncate font-display text-base text-white/60">{joinUrl.replace(/^https?:\/\//, "")}</p>
+        </aside>
+      </>
+    );
+  }
 
   return (
     <>
