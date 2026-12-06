@@ -1,3 +1,5 @@
+import { ROLE_LABEL } from "./roles";
+
 /**
  * 操作紀錄的顯示規則（純函式，前後端與測試共用）：
  * 動作中文名稱、分類篩選，以及把 detail JSON 整理成一句人看得懂的說明。
@@ -56,6 +58,17 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "reg.send_reminders": "寄送提醒信",
   "reg.test_mail": "寄送測試信",
   "audit.export_csv": "匯出操作紀錄",
+  "member.add": "加入成員",
+  "member.invite": "邀請成員",
+  "member.invite_revoke": "取消邀請",
+  "member.invite_accept": "接受邀請",
+  "member.role": "調整成員角色",
+  "member.remove": "移除成員",
+  "account.disable": "停用帳號",
+  "account.enable": "啟用帳號",
+  "account.reset_link": "產生重設密碼連結",
+  "account.password_reset": "以連結重設密碼",
+  "account.password_change": "變更密碼",
 };
 
 export const AUDIT_CATEGORIES = {
@@ -67,6 +80,7 @@ export const AUDIT_CATEGORIES = {
   draw: { label: "抽獎", prefixes: ["prize.", "draw."] },
   desk: { label: "報到與領獎", prefixes: ["desk.", "onsite.", "participant."] },
   reg: { label: "報名與提醒", prefixes: ["reg."] },
+  member: { label: "成員與權限", prefixes: ["member."] },
   export: { label: "資料匯出", prefixes: [] },
 } as const satisfies Record<string, { label: string; prefixes: readonly string[] }>;
 
@@ -128,6 +142,7 @@ const FIELD_LABEL: Record<string, string> = {
 /** 由頁面先查好的 ID → 顯示名稱（參加者、題目、投票、獎項、攤位） */
 export type AuditNames = Map<string, string>;
 
+const role = (r: unknown) => (typeof r === "string" && Object.hasOwn(ROLE_LABEL, r) ? ROLE_LABEL[r as keyof typeof ROLE_LABEL] : undefined);
 const quote = (s: unknown) => `「${String(s).slice(0, 40)}」`;
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
@@ -164,7 +179,21 @@ export function describeAudit(action: string, detail: Record<string, unknown>, n
     case "onsite.set_mode":
       return d.rotating ? "改為每分鐘更換" : "改為固定報到碼";
     case "admin.login_failed":
-      return typeof d.email === "string" ? `帳號 ${maskEmail(d.email)}` : "";
+      return typeof d.email === "string" ? `帳號 ${maskEmail(d.email)}${d.disabled ? "（已停用）" : ""}` : "";
+    case "member.add":
+    case "member.remove":
+      return [d.name, role(d.role)].filter(Boolean).join("・");
+    case "member.invite":
+    case "member.invite_revoke":
+      return maskEmail([d.email, role(d.role)].filter(Boolean).join("・"));
+    case "member.invite_accept":
+      return [role(d.role), d.existing ? "使用既有帳號" : "建立新帳號"].filter(Boolean).join("・");
+    case "member.role":
+      return `${d.name ?? ""} ${role(d.from) ?? "?"} → ${role(d.to) ?? "?"}`.trim();
+    case "account.disable":
+    case "account.enable":
+    case "account.reset_link":
+      return typeof d.name === "string" ? d.name : "";
     case "reg.settings": {
       const s = { off: "不寄提醒", d1: "前一天寄提醒", d2: "前兩天寄提醒" }[String(d.schedule)] ?? "";
       return [s, d.requireRoster ? "限名單內簽到" : "開放自由簽到"].filter(Boolean).join("・");

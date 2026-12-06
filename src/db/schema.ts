@@ -63,6 +63,8 @@ export const adminUsers = pgTable("admin_users", {
   name: text("name").notNull(),
   passwordHash: text("password_hash").notNull(),
   isSuperAdmin: boolean("is_super_admin").notNull().default(false),
+  /** 停用時間；停用後無法登入，既有登入狀態立即失效 */
+  disabledAt: timestamp("disabled_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -138,6 +140,28 @@ export const eventMembers = pgTable(
     role: text("role").$type<MemberRole>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.userId] })],
+);
+
+/**
+ * 一次性連結：invite = 邀請新帳號加入某活動；reset = 系統管理員發給既有帳號的重設密碼連結。
+ * 只存 sha256(token)，原始連結只在建立當下顯示一次。72 小時後失效，使用一次即作廢。
+ */
+export const adminInvites = pgTable(
+  "admin_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    kind: text("kind").$type<"invite" | "reset">().notNull(),
+    email: text("email").notNull(),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    role: text("role").$type<MemberRole>(),
+    userId: uuid("user_id").references(() => adminUsers.id, { onDelete: "cascade" }),
+    createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("admin_invites_event_idx").on(t.eventId), index("admin_invites_email_idx").on(t.email)],
 );
 
 export const eventState = pgTable("event_state", {

@@ -13,7 +13,9 @@ export default async function PanelLayout({ children }: { children: React.ReactN
             <Brand />
           </Link>
           <div className="flex items-center gap-3">
-            <span className="hidden text-sm font-bold text-ink-soft sm:inline">👋 {admin.name}</span>
+            <Link href="/admin/account" aria-label="我的帳號" className="focus-ring rounded-lg text-sm font-bold text-ink-soft hover:text-ink">
+              👋 <span className="hidden sm:inline">{admin.name}</span>
+            </Link>
             <form action={logoutAction}>
               <button className="btn bg-white !min-h-9 !px-4 !text-sm" type="submit">
                 登出

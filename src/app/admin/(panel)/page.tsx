@@ -43,9 +43,14 @@ export default async function EventsPage() {
         </div>
         <div className="flex flex-wrap gap-3">
           {admin.isSuperAdmin && (
-            <Link href="/admin/audit" className="btn bg-white">
-              🔐 系統紀錄
-            </Link>
+            <>
+              <Link href="/admin/accounts" className="btn bg-white">
+                🪪 帳號管理
+              </Link>
+              <Link href="/admin/audit" className="btn bg-white">
+                🔐 系統紀錄
+              </Link>
+            </>
           )}
           <Link href="/admin/events/new" className="btn bg-pink text-white">
             ＋ 建立新活動

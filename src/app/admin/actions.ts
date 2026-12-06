@@ -48,6 +48,10 @@ export async function loginAction(_: FormState, form: FormData): Promise<FormSta
       await audit(null, { type: "system" }, "admin.login_failed", { email }, ip);
       return { error: "帳號或密碼錯誤" };
     }
+    if (user.disabledAt) {
+      await audit(null, { type: "system" }, "admin.login_failed", { email, disabled: true }, ip);
+      return { error: "此帳號已停用，請聯絡系統管理員" };
+    }
     await createAdminSession(user.id);
     await audit(null, { type: "admin", id: user.id, name: user.name }, "admin.login", {}, ip);
   } catch (e) {

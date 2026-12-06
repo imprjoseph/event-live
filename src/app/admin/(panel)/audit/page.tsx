@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "系統紀錄" };
 
 const ACTORS = ["admin", "staff", "participant", "system"] as const;
 
-/** 不屬於任何活動的紀錄（後台登入成功／失敗），只給系統管理員 */
+/** 不屬於任何活動的紀錄（後台登入、帳號停用與密碼重設），只給系統管理員 */
 export default async function SystemAuditPage({ searchParams }: PageProps<"/admin/audit">) {
   const admin = await requireAdminPage();
   if (!admin.isSuperAdmin) notFound();
@@ -30,7 +30,7 @@ export default async function SystemAuditPage({ searchParams }: PageProps<"/admi
         <h1 className="mt-3 text-3xl font-black">
           🔐 系統<span className="highlight">紀錄</span>
         </h1>
-        <p className="mt-1 font-semibold text-ink-soft">後台登入成功與失敗的紀錄。各活動內的操作請到該活動的「操作紀錄」查看。</p>
+        <p className="mt-1 font-semibold text-ink-soft">後台登入、帳號停用／啟用與密碼變更的紀錄。各活動內的操作（含成員邀請與角色調整）請到該活動的「操作紀錄」查看。</p>
       </div>
       <AuditTable basePath="/admin/audit" rows={rows} names={new Map()} hasMore={hasMore} category="all" actor={actor} categories={["all"]} paged={!!cursor} />
     </div>

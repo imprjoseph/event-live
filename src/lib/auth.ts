@@ -1,11 +1,12 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { getDb } from "@/db";
 import { adminSessions, adminUsers, eventMembers, type MemberRole } from "@/db/schema";
 import { randomToken, sha256 } from "./crypto";
+import { ROLE_RANK, roleAtLeast } from "./roles";
 import { err } from "./http";
 
 const ADMIN_COOKIE = "el_admin";
@@ -35,6 +36,12 @@ export async function createAdminSession(userId: string) {
   });
 }
 
+/** 目前登入的 session id（sha256(token)），用於變更密碼時保留目前裝置 */
+export async function currentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(ADMIN_COOKIE)?.value;
+  return token ? sha256(token) : null;
+}
+
 export async function destroyAdminSession() {
   const jar = await cookies();
   const token = jar.get(ADMIN_COOKIE)?.value;
@@ -53,7 +60,7 @@ export async function getAdmin(): Promise<AdminUser | null> {
     .select({ id: adminUsers.id, email: adminUsers.email, name: adminUsers.name, isSuperAdmin: adminUsers.isSuperAdmin })
     .from(adminSessions)
     .innerJoin(adminUsers, eq(adminUsers.id, adminSessions.userId))
-    .where(and(eq(adminSessions.id, sha256(token)), gt(adminSessions.expiresAt, new Date())))
+    .where(and(eq(adminSessions.id, sha256(token)), gt(adminSessions.expiresAt, new Date()), isNull(adminUsers.disabledAt)))
     .limit(1);
   return rows[0] ?? null;
 }
@@ -72,7 +79,6 @@ export async function requireAdmin(): Promise<AdminUser> {
   return admin;
 }
 
-const RANK: Record<MemberRole, number> = { staff: 1, host: 2, admin: 3, owner: 4 };
 
 export async function getEventRole(admin: AdminUser, eventId: string): Promise<MemberRole | null> {
   if (admin.isSuperAdmin) return "owner";
@@ -89,10 +95,8 @@ export async function getEventRole(admin: AdminUser, eventId: string): Promise<M
 export async function requireEventRole(eventId: string, min: MemberRole): Promise<{ admin: AdminUser; role: MemberRole }> {
   const admin = await requireAdmin();
   const role = await getEventRole(admin, eventId);
-  if (!role || RANK[role] < RANK[min]) throw err.forbidden();
+  if (!role || ROLE_RANK[role] < ROLE_RANK[min]) throw err.forbidden();
   return { admin, role };
 }
 
-export function roleAtLeast(role: MemberRole | null, min: MemberRole) {
-  return !!role && RANK[role] >= RANK[min];
-}
+export { roleAtLeast };
