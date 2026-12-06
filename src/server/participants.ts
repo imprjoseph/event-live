@@ -1,7 +1,8 @@
 import "server-only";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { participants } from "@/db/schema";
+import { events, participants } from "@/db/schema";
+import { err } from "@/lib/http";
 
 type NewParticipant = Omit<typeof participants.$inferInsert, "seq">;
 
@@ -14,6 +15,9 @@ export async function insertParticipant(values: NewParticipant) {
   const db = await getDb();
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`seq:${values.eventId}`}))`);
+    // 個資已清除的活動不再收集新資料（與清除共用同一個 lock）
+    const [ev] = await tx.select({ anonymizedAt: events.anonymizedAt }).from(events).where(eq(events.id, values.eventId)).limit(1);
+    if (ev?.anonymizedAt) throw err.conflict("這場活動已結束且資料已清除，無法再簽到", "event_anonymized");
     const rows = await tx
       .insert(participants)
       .values({

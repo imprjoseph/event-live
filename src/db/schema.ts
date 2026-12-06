@@ -123,6 +123,10 @@ export const events = pgTable("events", {
   /** 大螢幕唯讀 token */
   screenToken: text("screen_token").notNull(),
   status: text("status").$type<"draft" | "live" | "ended">().notNull().default("live"),
+  /** 資料保留：活動結束（ends_at）後幾天自動清除個資，只保留統計 */
+  retentionDays: integer("retention_days").notNull().default(90),
+  /** 個資清除時間；清除後不再接受簽到與報名匯入 */
+  anonymizedAt: timestamp("anonymized_at", { withTimezone: true }),
   createdBy: uuid("created_by").references(() => adminUsers.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

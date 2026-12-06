@@ -31,6 +31,7 @@ const checks: Check[] = [
   { name: "後台需登入", path: "/admin", status: [302, 303, 307, 308] },
   { name: "管理 API 需登入", path: `/api/admin/events/${ZERO}/audit.csv`, status: 401 },
   { name: "排程端點需金鑰", path: "/api/cron/keepalive", status: 401 },
+  { name: "資料保留排程需金鑰", path: "/api/cron/retention", status: 401 },
 ];
 if (code) {
   checks.push(

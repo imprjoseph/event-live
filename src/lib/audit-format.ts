@@ -11,6 +11,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "admin.login_failed": "登入失敗",
   "event.create": "建立活動",
   "event.update": "修改活動設定",
+  "event.retention": "調整資料保留天數",
+  "event.anonymize": "清除個資",
   "screen.rotate_token": "重新產生大螢幕連結",
   "scene.change": "切換大螢幕畫面",
   "participant.restore": "參加者恢復身分",
@@ -168,6 +170,10 @@ export function describeAudit(action: string, detail: Record<string, unknown>, n
       const f = Array.isArray(d.fields) ? d.fields.map((k) => FIELD_LABEL[String(k)] ?? String(k)).filter(Boolean) : [];
       return f.length ? `修改：${f.join("、")}` : "";
     }
+    case "event.retention":
+      return `活動結束後 ${num(d.from) ?? "?"} 天 → ${num(d.to) ?? "?"} 天`;
+    case "event.anonymize":
+      return `${d.auto ? "到期自動清除" : "手動清除"}・${num(d.participants) ?? 0} 位參與者、${num(d.registrations) ?? 0} 筆報名資料`;
     case "event.create":
       return d.code ? `網址代碼 /${d.code}` : "";
     case "draw.run": {

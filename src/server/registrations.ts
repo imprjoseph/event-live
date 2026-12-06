@@ -1,4 +1,5 @@
 import "server-only";
+import { err } from "@/lib/http";
 import { and, count, desc, eq, ilike, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { events, participants, registrations } from "@/db/schema";
@@ -43,6 +44,7 @@ export function newRegToken() {
  * 已簽到的參與者會自動連結。
  */
 export async function upsertRegistrations(event: EventRow, rows: ImportRow[], source: "sheet" | "csv") {
+  if (event.anonymizedAt) throw err.conflict("這場活動的個資已清除，不再接受報名名單", "event_anonymized");
   const db = await getDb();
   let inserted = 0;
   let updated = 0;

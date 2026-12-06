@@ -78,6 +78,13 @@
       "when": 1796523544578,
       "tag": "0010_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796528588235,
+      "tag": "0011_retention",
+      "breakpoints": true
     }
   ]
 }
