@@ -21,7 +21,7 @@ const ACTOR_TONE: Record<ActorType, string> = {
 };
 
 function tone(action: string) {
-  if (/(delete|reset|revoke|remove|disable|login_failed)/.test(action) && action !== "account.password_reset") return "bg-pink-soft";
+  if (/(delete|reset|revoke|remove|disable|anonymize|login_failed)/.test(action) && action !== "account.password_reset") return "bg-pink-soft";
   if (action.endsWith(".export_csv")) return "bg-yellow-soft";
   return "";
 }

@@ -5,6 +5,7 @@ import { Badge, MODE_EMOJI, MODE_LABEL } from "@/components/ui";
 import EventForm from "@/components/admin/event-form";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { qrSvg } from "@/lib/qr";
+import { retentionStatus } from "@/lib/retention";
 import { baseUrl } from "@/lib/url";
 import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
 import { listPrizes } from "@/server/draw";
@@ -53,6 +54,13 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
   const screenUrl = `${base}/screen/${event.code}?t=${event.screenToken}`;
   const qr = await qrSvg(joinUrl);
   const canEdit = roleAtLeast(role, "admin");
+  const retention = retentionStatus(event, new Date());
+  const retentionDesc = {
+    done: "個資已清除，只保留統計",
+    no_end: "未設定結束時間，不會自動清除",
+    scheduled: retention.kind === "scheduled" ? `活動結束 ${event.retentionDays} 天後清除個資・還有 ${retention.daysLeft} 天` : "",
+    due: "已到期，今晚排程清除個資",
+  }[retention.kind];
 
   return (
     <div className="space-y-8">
@@ -82,6 +90,21 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
           </div>
         </div>
       </div>
+
+      {canEdit && (retention.kind === "due" || (retention.kind === "scheduled" && retention.warn)) && (
+        <Link href={`/admin/events/${event.id}/privacy`} className="sticker focus-ring flex items-center gap-3 bg-yellow-soft p-4 font-bold">
+          <span className="text-2xl" aria-hidden>
+            ⏰
+          </span>
+          <span>
+            {retention.kind === "due" ? "這場活動已到資料保留期限，今晚 02:00 會清除個資。" : `${retention.daysLeft} 天後將自動清除這場活動的個資。`}
+            <span className="text-ink-soft">需要出席或得獎名單請先下載 →</span>
+          </span>
+        </Link>
+      )}
+      {retention.kind === "done" && (
+        <p className="sticker bg-mint-soft p-4 text-sm font-bold">✅ 這場活動的個資已清除，不再接受簽到與報名匯入；統計與報表仍可查看。</p>
+      )}
 
       <LiveStats code={event.code} token={event.screenToken} initialCount={count} initialOnline={online} initialRecent={recent} />
 
@@ -158,6 +181,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
             <ModuleCard href={`/admin/events/${event.id}/report`} emoji="📊" title="活動成果報表" desc="簽到分布、各模組參與數字，可列印與下載明細" bg="bg-white" />
           )}
           {canEdit && <ModuleCard href={`/admin/events/${event.id}/members`} emoji="👥" title="成員與權限" desc="邀請同事、指派主持人與工作人員" bg="bg-white" />}
+          {canEdit && <ModuleCard href={`/admin/events/${event.id}/privacy`} emoji="🔒" title="資料保留" desc={retentionDesc} bg="bg-white" />}
           {canEdit && <ModuleCard href={`/admin/events/${event.id}/audit`} emoji="🧾" title="操作紀錄" desc="誰在什麼時候做了什麼：出題、抽獎、匯出、設定" bg="bg-white" />}
         </div>
       }
