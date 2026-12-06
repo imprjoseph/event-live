@@ -157,6 +157,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
           {roleAtLeast(role, "host") && (
             <ModuleCard href={`/admin/events/${event.id}/report`} emoji="📊" title="活動成果報表" desc="簽到分布、各模組參與數字，可列印與下載明細" bg="bg-white" />
           )}
+          {canEdit && <ModuleCard href={`/admin/events/${event.id}/members`} emoji="👥" title="成員與權限" desc="邀請同事、指派主持人與工作人員" bg="bg-white" />}
           {canEdit && <ModuleCard href={`/admin/events/${event.id}/audit`} emoji="🧾" title="操作紀錄" desc="誰在什麼時候做了什麼：出題、抽獎、匯出、設定" bg="bg-white" />}
         </div>
       }
