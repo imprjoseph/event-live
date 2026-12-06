@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Brand } from "@/components/ui";
 import { getMe } from "@/lib/participant";
-import { getEventByCode } from "@/server/events";
+import { getEventByCode, getState } from "@/server/events";
 import { phonePolls } from "@/server/polls";
 import PollApp from "./poll-app";
 
@@ -17,7 +17,7 @@ export default async function PollPage({ params, searchParams }: PageProps<"/e/[
   const me = await getMe(event.id);
   // 還沒簽到：先簽到，完成後回到投票頁
   if (!me) redirect(`/e/${event.code}?next=${encodeURIComponent(`/e/${event.code}/poll`)}`);
-  const initial = await phonePolls(event, me.id);
+  const [initial, state] = await Promise.all([phonePolls(event, me.id), getState(event.id)]);
 
   return (
     <main className="bg-dots relative min-h-dvh overflow-hidden">
@@ -37,7 +37,7 @@ export default async function PollPage({ params, searchParams }: PageProps<"/e/[
           </h1>
           <p className="mt-1 text-sm font-semibold text-ink-soft">每題每人一票，結果會即時出現在大螢幕上</p>
         </section>
-        <PollApp code={event.code} initial={initial} focus={typeof sp.id === "string" ? sp.id : null} />
+        <PollApp code={event.code} initial={initial} initialVersion={state.version} focus={typeof sp.id === "string" ? sp.id : null} />
       </div>
     </main>
   );

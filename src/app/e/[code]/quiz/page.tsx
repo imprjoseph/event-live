@@ -29,7 +29,7 @@ export default async function QuizPage({ params }: PageProps<"/e/[code]/quiz">) 
             🏠 首頁
           </Link>
         </header>
-        <QuizApp code={event.code} initial={initial} initialVersion={state.version} me={{ name: me.displayName, avatar: me.avatar }} />
+        <QuizApp code={event.code} initial={initial} initialVersion={state.version} initialScene={state.scene} me={{ name: me.displayName, avatar: me.avatar }} />
       </div>
     </main>
   );

@@ -2,7 +2,7 @@
 
 掃 QR Code 就能參加的活動互動平台，適用尾牙、春酒、家庭日、園遊會、論壇。參與者不用下載 App。
 
-> 目前進度：**M0–M6 完成，M7 進行中**：建立活動 → 掃碼簽到 → 大螢幕即時顯示，即時投票、搶答問答與排行榜，攤位集章與各攤參觀統計，抽獎（三種動畫、現場報到、領獎管理、得獎報表），以及活動成果報表、操作紀錄與部署檢查。
+> 目前進度：**M0–M7 完成**：建立活動 → 掃碼簽到 → 大螢幕即時顯示，即時投票、搶答問答與排行榜，攤位集章與各攤參觀統計，抽獎（三種動畫、現場報到、領獎管理、得獎報表），以及活動成果報表、操作紀錄與部署檢查。
 
 ## 快速開始
 
@@ -42,8 +42,17 @@ npm run dev     # http://localhost:3000
 ```
 
 - **資料庫**：Drizzle ORM。未設定 `DATABASE_URL` 時使用內建 PGlite（嵌入式 Postgres，資料存在 `.data/`）；設定後連到 Postgres，例如 Supabase。兩邊用同一份 schema 和 migration。
-- **即時推播**：單機部署時，伺服器在記憶體內轉發事件，透過 SSE 送到大螢幕與後台。多機部署（例如 Vercel）時，設定 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY`，事件會另外透過 Supabase Realtime Broadcast 發送。大螢幕斷線時會自動重連，並改為每 5 秒輪詢。
-- **手機端**：狀態改用輪詢，因為長連線在大量手機下成本高，也容易超過免費方案的連線上限。頁面切到背景時暫停輪詢。
+- **即時推播**：單機部署時，伺服器在記憶體內轉發事件，透過 SSE 送到大螢幕與後台。多機部署（例如 Vercel）時，事件寫入資料表 `realtime_outbox`，由 SSE 讀取（見下方「部署」）。大螢幕斷線時會自動重連，並改為每 5 秒輪詢。
+- **手機端**：狀態改用輪詢，因為長連線在大量手機下成本高，也容易超過免費方案的連線上限。輪詢間隔依現場狀況調整（`src/lib/poll-interval.ts`）：
+
+  | 頁面 | 互動進行中 | 閒置 |
+  |---|---|---|
+  | 首頁 LIVE 橫幅 | 3 秒（大螢幕在投票、問答、抽獎、排行榜） | 10 秒（待機、簽到牆、攤位榜） |
+  | 問答 | 1.5 秒（大螢幕在問答／排行榜，或有題目作答中） | 6 秒 |
+  | 投票 | 4 秒抓完整資料（有開放中的投票，含即時票數） | 6 秒只檢查版本號 |
+
+  每次間隔加 ±10% 隨機抖動，避免全場手機同時送出請求；頁面切到背景時暫停，回到前景立即更新。
+- **為什麼不用 Supabase Realtime**：免費方案每秒最多 100 則訊息，而一次更新送到 300 支手機就算 300 則，超過時 Supabase 會中斷連線；同時連線上限也只有 200。手機數量少時才安全，但輪詢成本只有在人多時才是問題，因此改以上述調整輪詢間隔的方式節省請求數。
 
 ### 即時事件格式
 
@@ -228,7 +237,7 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 1. 建立 Supabase 專案，取得 Transaction pooler 連線字串（port 6543）填入 `DATABASE_URL`，Session 或 Direct 連線字串填入 `DATABASE_MIGRATE_URL`。
 2. 在本機執行 `npm run db:migrate` 與 `npm run seed`。
 3. `npx vercel login` → `npx vercel link`，在 Vercel 設定 Production 環境變數：
-   `APP_SECRET`（必須與本機相同，否則既有參加者的身分與通行 QR 會失效）、`DATABASE_URL`、`SUPABASE_URL`、`SUPABASE_SERVICE_ROLE_KEY`、`APP_URL`（正式網址）、`CRON_SECRET`（隨機字串）、`EVENT_TZ_OFFSET=+08:00`、`DATABASE_POOL_MAX=5`，以及寄信用的 `SMTP_1_USER`／`SMTP_1_PASS` 等。
+   `APP_SECRET`（必須與本機相同，否則既有參加者的身分與通行 QR 會失效）、`DATABASE_URL`、`APP_URL`（正式網址）、`CRON_SECRET`（隨機字串）、`EVENT_TZ_OFFSET=+08:00`、`DATABASE_POOL_MAX=5`，以及寄信用的 `SMTP_1_USER`／`SMTP_1_PASS` 等。
 4. `npx vercel deploy --prod`。`vercel.json` 已指定 Singapore（`sin1`）機房，與 Supabase 同區，查詢延遲最低。`.vercelignore` 會排除本機資料庫與密碼檔。
 
 **多台伺服器的即時事件**：Vercel 會同時開多個 instance，記憶體事件匯流排無法跨機。偵測到 `VERCEL`（或設定 `REALTIME_OUTBOX=1`）時，`publish` 會寫入資料表 `realtime_outbox`，大螢幕的 SSE 每 0.7 秒讀取一次，並用 SSE `id` 續傳。每條連線約 4.5 分鐘主動重連一次，瀏覽器會帶 `Last-Event-ID`，不會漏訊息。
@@ -239,7 +248,7 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 
 本系統不使用 Supabase Data API。migration `0001_lockdown_public_api` 會對所有資料表啟用 RLS，並撤銷 `anon`、`authenticated` 角色的權限，避免有人用公開金鑰讀取資料（之後新增的資料表在各自的 migration 中做相同處理）。
 
-> **Vercel Hobby（免費）方案限非商業用途**，正式商業活動請改用 Pro。免費方案每月約 100 萬次請求；手機每 3 秒輪詢一次，300 人參加 2 小時約 72 萬次，大型活動請先升級。
+> **Vercel Hobby（免費）方案限非商業用途**，正式商業活動請改用 Pro。免費方案每月約 100 萬次請求。300 人參加 2 小時、互動與閒置時間各半時，首頁輪詢約 47 萬次（舊版固定每 3 秒為 72 萬次）；互動越密集請求越多，大型活動請先升級。
 
 **部署後檢查**：執行 `npm run smoke -- https://你的網址 活動代碼`。`/api/health` 會比對資料庫已套用的 migration 數與程式內的 migration 清單，忘了執行 `npm run db:migrate` 時回傳 503 `schema: outdated`。
 
@@ -256,4 +265,4 @@ APP_SECRET=… APP_URL=https://event.example.com npm start
 - [x] M6 抽獎：資格池、三種動畫、取消、備取遞補、報到／領獎台、稽核、得獎報表
 - [x] 現場自助報到：掃碼＋報到碼（固定／動態）、報到碼看板、報到海報、出席名單
 - [x] 報名名單與會前提醒：Google 試算表同步、個人報到 QR、Gmail 提醒信（多帳號備援）
-- [ ] M7 報表、操作紀錄頁、Supabase Realtime 前端訂閱、部署驗證（報表、操作紀錄、`/api/health` 與 `npm run smoke` 已完成；Supabase Realtime 尚未開始）
+- [x] M7 報表、操作紀錄頁、部署驗證（`/api/health`、`npm run smoke`）、手機輪詢依現場狀況調整間隔（評估後不採用 Supabase Realtime，原因見「架構」）

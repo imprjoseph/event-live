@@ -31,7 +31,6 @@ export function subscribe(eventId: string, fn: Listener): () => void {
  * 發送即時事件。
  * - bumpVersion=true 時同時遞增 event_state.version，讓輪詢中的手機知道要重抓狀態
  * - 單機（next start / next dev）透過記憶體事件匯流排送到 SSE 連線
- * - 設定 SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY 時，另外透過 Supabase Realtime Broadcast 送出（多機部署用）
  */
 export async function publish(
   eventId: string,
@@ -67,28 +66,7 @@ export async function publish(
       console.error("[realtime] listener error", e);
     }
   });
-  void broadcastSupabase(eventId, msg);
   return msg;
-}
-
-async function broadcastSupabase(eventId: string, msg: RealtimeMessage) {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
-  try {
-    await fetch(`${url}/realtime/v1/api/broadcast`, {
-      method: "POST",
-      // 新版 secret key（sb_secret_…）只能放在 apikey；舊版 service_role JWT 另需 Authorization
-      headers: {
-        apikey: key,
-        ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}),
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ messages: [{ topic: `event:${eventId}`, event: "msg", payload: msg }] }),
-    });
-  } catch (e) {
-    console.error("[realtime] supabase broadcast failed", e);
-  }
 }
 
 /** 外送匣：讀取某活動在 afterId 之後的事件（依 id 遞增） */

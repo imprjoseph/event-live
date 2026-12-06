@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Scene } from "@/db/schema";
 import { api } from "@/lib/client-fetch";
+import { POLL_MS, isHotScene, jitter } from "@/lib/poll-interval";
 import { cx } from "@/components/ui";
 
 const LABEL: Record<Scene["type"], { emoji: string; text: string; tone: string }> = {
@@ -17,8 +18,8 @@ const LABEL: Record<Scene["type"], { emoji: string; text: string; tone: string }
 };
 
 /**
- * 手機端即時狀態：每 3 秒輕量輪詢一次（版本號未變只回極小 JSON），
- * 頁面切到背景時暫停，回到前景立即更新。
+ * 手機端即時狀態：輕量輪詢版本號（未變只回極小 JSON）。投票、問答、抽獎進行中每 3 秒一次，
+ * 待機時每 10 秒一次；頁面切到背景時暫停，回到前景立即更新。
  */
 export default function LiveBanner({
   code,
@@ -37,11 +38,15 @@ export default function LiveBanner({
   const [offline, setOffline] = useState(false);
   const [flash, setFlash] = useState(false);
   const version = useRef(initialVersion);
+  const sceneRef = useRef(initialScene);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
+    // 同一時間只跑一個輪詢迴圈：回到前景時若上一次請求還在進行，就等它結束後照常排程
+    let running = false;
     const tick = async () => {
+      running = true;
       if (document.visibilityState === "visible") {
         const r = await api<{ changed: boolean; version: number; scene?: Scene; wins?: number }>(
           `/api/e/${code}/state?v=${version.current}`,
@@ -56,15 +61,16 @@ export default function LiveBanner({
               setWins((prev) => {
                 if (w > prev) {
                   setNewWin(true);
-                  navigator.vibrate?.([120, 60, 120, 60, 240]);
+                  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.([120, 60, 120, 60, 240]);
                 }
                 return w;
               });
             }
+            sceneRef.current = r.data.scene;
             setScene((prev) => {
               if (prev.type !== r.data.scene!.type) {
                 setFlash(true);
-                navigator.vibrate?.(80);
+                if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(80);
                 setTimeout(() => setFlash(false), 1200);
               }
               return r.data.scene!;
@@ -72,13 +78,15 @@ export default function LiveBanner({
           }
         } else if (r.error.code === "network") setOffline(true);
       }
-      if (!stopped) timer = setTimeout(tick, 3000);
+      running = false;
+      if (!stopped) timer = setTimeout(tick, next());
     };
-    timer = setTimeout(tick, 3000);
+    const next = () => jitter(isHotScene(sceneRef.current) ? POLL_MS.home.hot : POLL_MS.home.idle);
+    timer = setTimeout(tick, next());
     const onVis = () => {
-      if (document.visibilityState === "visible") {
+      if (document.visibilityState === "visible" && !running) {
         clearTimeout(timer);
-        tick();
+        void tick();
       }
     };
     document.addEventListener("visibilitychange", onVis);

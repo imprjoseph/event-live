@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, cx } from "@/components/ui";
 import { api } from "@/lib/client-fetch";
+import { POLL_MS, jitter } from "@/lib/poll-interval";
 import type { PhonePoll } from "@/server/polls";
 
 type Data = { serverTime: number; polls: PhonePoll[] };
@@ -10,10 +11,21 @@ type Results = NonNullable<PhonePoll["results"]>;
 const RATING_MAX = 5;
 
 /**
- * 手機投票：開放中的投票每 4 秒更新一次（頁面在背景時暫停）。
+ * 手機投票：有開放中的投票時每 4 秒抓完整資料（含即時票數）；沒有時每 6 秒只檢查版本號，
+ * 主持人開始或截止投票（版本號遞增）才重抓。頁面在背景時暫停。
  * 送出中按鈕停用，伺服器也以唯一約束保證一人一票，所以網路重試不會重複計票。
  */
-export default function PollApp({ code, initial, focus }: { code: string; initial: Data; focus: string | null }) {
+export default function PollApp({
+  code,
+  initial,
+  initialVersion,
+  focus,
+}: {
+  code: string;
+  initial: Data;
+  initialVersion: number;
+  focus: string | null;
+}) {
   const [data, setData] = useState(initial);
   const [offline, setOffline] = useState(false);
   // 以伺服器時間校正倒數（手機時鐘可能不準）
@@ -31,17 +43,40 @@ export default function PollApp({ code, initial, focus }: { code: string; initia
     } else if (r.error.code === "network") setOffline(true);
   }, [code]);
 
+  const version = useRef(initialVersion);
+  const anyOpen = useRef(initial.polls.some((p) => p.status === "open"));
   useEffect(() => {
-    const id = setInterval(() => {
-      if (document.visibilityState === "visible") load();
-    }, 4000);
+    anyOpen.current = data.polls.some((p) => p.status === "open");
+  }, [data]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const tick = async () => {
+      if (document.visibilityState === "visible") {
+        if (anyOpen.current) await load();
+        else {
+          const r = await api<{ changed: boolean; version: number }>(`/api/e/${code}/state?v=${version.current}`, { code, retries: 0 });
+          if (r.ok) {
+            setOffline(false);
+            if (r.data.changed) {
+              version.current = r.data.version;
+              await load();
+            }
+          } else if (r.error.code === "network") setOffline(true);
+        }
+      }
+      if (!stopped) timer = setTimeout(tick, jitter(anyOpen.current ? POLL_MS.poll.hot : POLL_MS.poll.idle));
+    };
+    timer = setTimeout(tick, jitter(anyOpen.current ? POLL_MS.poll.hot : POLL_MS.poll.idle));
     const onVis = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVis);
     return () => {
-      clearInterval(id);
+      stopped = true;
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVis);
     };
-  }, [load]);
+  }, [code, load]);
 
   useEffect(() => {
     if (focus) document.getElementById(`poll-${focus}`)?.scrollIntoView({ behavior: "smooth", block: "start" });

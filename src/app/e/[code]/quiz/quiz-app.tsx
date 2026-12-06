@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, cx } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
 import { api } from "@/lib/client-fetch";
+import { POLL_MS, jitter } from "@/lib/poll-interval";
+import type { Scene } from "@/db/schema";
 import type { PhoneQuiz } from "@/server/quiz";
 
 type Current = NonNullable<PhoneQuiz["current"]>;
@@ -11,23 +13,28 @@ const COLORS = ["bg-pink", "bg-sky", "bg-yellow", "bg-mint", "bg-grape", "bg-pea
 const SHAPES = ["▲", "◆", "●", "■", "★", "♥"];
 
 /**
- * 手機搶答：每 1.5 秒輕量輪詢版本號（出題、截止、公布都會遞增），有變動才重抓題目；
+ * 手機搶答：輕量輪詢版本號（出題、截止、公布都會遞增），有變動才重抓題目。
+ * 大螢幕在問答／排行榜或有題目作答中時每 1.5 秒一次，其餘每 6 秒一次；
  * 倒數以伺服器時間校正，時間到本機立即鎖定。作答送出後不能更改，網路重試不會重複作答。
  */
 export default function QuizApp({
   code,
   initial,
   initialVersion,
+  initialScene,
   me,
 }: {
   code: string;
   initial: PhoneQuiz;
   initialVersion: number;
+  initialScene: Scene;
   me: { name: string; avatar: string };
 }) {
   const [data, setData] = useState(initial);
   const [offline, setOffline] = useState(false);
   const version = useRef(initialVersion);
+  const scene = useRef<Scene>(initialScene);
+  const open = useRef(initial.current?.status === "open");
   const skew = useRef(0);
   useEffect(() => {
     skew.current = initial.serverTime - Date.now();
@@ -37,6 +44,7 @@ export default function QuizApp({
     const r = await api<PhoneQuiz>(`/api/e/${code}/quiz`, { code, retries: 1 });
     if (r.ok) {
       skew.current = r.data.serverTime - Date.now();
+      open.current = r.data.current?.status === "open";
       setData((prev) => {
         // 新題目震動提醒（瀏覽器只允許使用者點過頁面後震動）
         if (r.data.current?.id !== prev.current?.id && r.data.current?.status === "open" && navigator.userActivation?.hasBeenActive) navigator.vibrate?.(80);
@@ -52,11 +60,12 @@ export default function QuizApp({
     let lastFull = Date.now();
     const tick = async () => {
       if (document.visibilityState === "visible") {
-        const r = await api<{ changed: boolean; version: number }>(`/api/e/${code}/state?v=${version.current}`, { code, retries: 0 });
+        const r = await api<{ changed: boolean; version: number; scene?: Scene }>(`/api/e/${code}/state?v=${version.current}`, { code, retries: 0 });
         if (r.ok) {
           setOffline(false);
           if (r.data.changed) {
             version.current = r.data.version;
+            if (r.data.scene) scene.current = r.data.scene;
             lastFull = Date.now();
             await load();
           } else if (Date.now() - lastFull > 15_000) {
@@ -66,9 +75,13 @@ export default function QuizApp({
           }
         } else if (r.error.code === "network") setOffline(true);
       }
-      if (!stopped) timer = setTimeout(tick, 1500);
+      if (!stopped) timer = setTimeout(tick, next());
     };
-    timer = setTimeout(tick, 1500);
+    const next = () => {
+      const hot = open.current || scene.current.type === "quiz" || scene.current.type === "leaderboard";
+      return jitter(hot ? POLL_MS.quiz.hot : POLL_MS.quiz.idle);
+    };
+    timer = setTimeout(tick, next());
     const onVis = () => {
       if (document.visibilityState === "visible") load();
     };
