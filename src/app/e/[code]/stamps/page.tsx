@@ -4,8 +4,11 @@ import { notFound, redirect } from "next/navigation";
 import { Badge, Brand, Confetti, cx } from "@/components/ui";
 import { StampSeal, seedOf } from "@/components/stamp";
 import { getMe } from "@/lib/participant";
+import { qrSvg } from "@/lib/qr";
 import { effectiveGoal, listBooths, myStampBoothIds } from "@/server/booths";
+import { passCode } from "@/server/draw";
 import { getEventByCode } from "@/server/events";
+import PassQr from "./pass-qr";
 
 export const metadata: Metadata = { title: "我的集章卡" };
 
@@ -21,6 +24,8 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
   const count = all.filter((b) => mine.has(b.id)).length;
   const done = count >= goal && all.length > 0;
   const progress = Math.min(100, Math.round((count / Math.max(1, goal)) * 100));
+  const staffBooth = all.some((b) => b.verifyMode === "staff" && !mine.has(b.id));
+  const qr = await qrSvg(passCode(me.id));
 
   return (
     <main className="bg-dots relative min-h-dvh overflow-hidden">
@@ -80,6 +85,7 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
                     </span>
                   )}
                   <span className={cx("line-clamp-2 text-sm font-bold leading-tight", !got && "text-ink-soft")}>{b.name}</span>
+                  {!got && b.verifyMode === "staff" && <span className="whitespace-nowrap text-[11px] font-bold text-grape">🙋 請人員蓋章</span>}
                   <span className="sr-only">{got ? "已集章" : "未集章"}</span>
                 </div>
               );
@@ -89,7 +95,10 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
 
         <p className="rounded-2xl bg-white/80 px-4 py-3 text-center text-sm font-bold text-ink-soft">
           📷 到攤位用手機相機掃描攤位上的 QR Code 就能集章
+          {staffBooth && <><br />🙋 標示「請人員蓋章」的攤位，請出示下方的集章 QR</>}
         </p>
+
+        {all.length > 0 && <PassQr svg={qr} defaultOpen={staffBooth} count={count} />}
       </div>
     </main>
   );

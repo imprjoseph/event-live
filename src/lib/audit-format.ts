@@ -38,6 +38,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "booth.update": "修改攤位",
   "booth.delete": "刪除攤位",
   "booth.rotate_code": "更換攤位驗證碼",
+  "booth.staff_link_reset": "重新產生攤位工作人員連結",
+  "booth.staff_stamp": "工作人員代為集章",
   "booth.export_csv": "匯出攤位統計",
   "prize.create": "新增獎項",
   "prize.update": "修改獎項",
@@ -211,7 +213,13 @@ export function describeAudit(action: string, detail: Record<string, unknown>, n
 
   const who = name(d.participantId);
   if (who) parts.push(who);
-  if (d.via) parts.push({ ticket: "掃描報到 QR", scan: "掃描通行 QR", manual: "手動核對", registration: "報名資料" }[String(d.via)] ?? String(d.via));
+  if (d.via) {
+    const via: Record<string, string> =
+      action === "booth.staff_stamp"
+        ? { scan: "掃描集章 QR", search: "手動查詢" }
+        : { ticket: "掃描報到 QR", scan: "掃描通行 QR", manual: "手動核對", registration: "報名資料" };
+    parts.push(via[String(d.via)] ?? String(d.via));
+  }
   if (num(d.seconds)) parts.push(`${d.seconds} 秒`);
   if (d.show) parts.push("同步上大螢幕");
   if (d.reason) parts.push(`原因：${String(d.reason).slice(0, 80)}`);

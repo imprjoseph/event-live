@@ -21,7 +21,7 @@ export default function BoothForm({
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   const [emoji, setEmoji] = useState(defaults.emoji ?? "🎪");
-  const [mode, setMode] = useState<"self" | "code">(defaults.verifyMode === "self" ? "self" : defaults.verifyMode ? "code" : "self");
+  const [mode, setMode] = useState<"self" | "code" | "staff">(defaults.verifyMode ?? "self");
 
   return (
     <form
@@ -66,11 +66,12 @@ export default function BoothForm({
 
       <fieldset>
         <legend className="mb-2 text-[15px] font-extrabold">集章方式</legend>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-3">
           {(
             [
               { v: "self", t: "📱 掃碼即集章", d: "最快速；QR 被拍照外傳時無法防範" },
               { v: "code", t: "🔢 掃碼 + 4 碼驗證碼", d: "由攤位人員口頭告知，可確認真的到過攤位" },
+              { v: "staff", t: "🙋 工作人員集章", d: "來賓出示集章 QR，攤位人員用工作人員連結掃描；最確實" },
             ] as const
           ).map((o) => (
             <label
@@ -80,7 +81,8 @@ export default function BoothForm({
                 mode === o.v ? "bg-yellow shadow-[0_4px_0_#2b2140]" : "bg-white",
               )}
             >
-              <input type="radio" name="verifyMode" value={o.v} checked={mode === o.v} onChange={() => setMode(o.v)} className="sr-only" />
+              {/* 用 defaultChecked：儲存後 React 會重設表單，受控的 checked 會跳回第一次渲染的值，下次儲存就把集章方式改回去 */}
+              <input type="radio" name="verifyMode" value={o.v} defaultChecked={(defaults.verifyMode ?? "self") === o.v} onChange={() => setMode(o.v)} className="sr-only" />
               <span className="font-black">{o.t}</span>
               <span className="text-sm font-semibold text-ink-soft">{o.d}</span>
             </label>

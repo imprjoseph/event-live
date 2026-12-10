@@ -5,9 +5,9 @@ import { Badge, MODE_LABEL } from "@/components/ui";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { qrSvg } from "@/lib/qr";
 import { baseUrl } from "@/lib/url";
-import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
+import { boothStaffKey, boothSummary, effectiveGoal, listBooths } from "@/server/booths";
 import { getEventById } from "@/server/events";
-import { createBoothAction, deleteBoothAction, rotateBoothCodeAction, updateBoothAction } from "@/app/admin/booth-actions";
+import { createBoothAction, deleteBoothAction, resetStaffLinkAction, rotateBoothCodeAction, updateBoothAction } from "@/app/admin/booth-actions";
 import CopyButton from "../copy-button";
 import BoothForm from "./booth-form";
 import { AutoRefresh, ConfirmSubmit } from "./client-bits";
@@ -31,6 +31,9 @@ export default async function BoothsPage({ params }: PageProps<"/admin/events/[i
   const visitsById = new Map(summary.booths.map((b) => [b.id, b.visits]));
   const max = Math.max(1, ...summary.booths.map((b) => b.visits));
   const qrs = await Promise.all(list.map((b) => qrSvg(`${base}/e/${event.code}/b/${b.publicCode}`)));
+  // 工作人員連結等同通行憑證，只給 admin 以上看
+  const staffUrls = canEdit ? list.map((b) => `${base}/stamp/${boothStaffKey(b)}`) : [];
+  const staffQrs = canEdit ? await Promise.all(staffUrls.map((u) => qrSvg(u))) : [];
 
   return (
     <div className="space-y-8">
@@ -141,6 +144,8 @@ export default async function BoothsPage({ params }: PageProps<"/admin/events/[i
                         <Badge tone="yellow">
                           驗證碼 <span className="font-display tracking-widest">{b.verifyCode}</span>
                         </Badge>
+                      ) : b.verifyMode === "staff" ? (
+                        <Badge tone="grape">🙋 工作人員集章</Badge>
                       ) : (
                         <Badge tone="white">掃碼即集章</Badge>
                       )}
@@ -157,6 +162,35 @@ export default async function BoothsPage({ params }: PageProps<"/admin/events/[i
                     </div>
                   </div>
                 </div>
+                {canEdit && (
+                  <details className="group rounded-3xl border-2 border-ink bg-grape-soft p-4">
+                    <summary className="cursor-pointer list-none font-bold group-open:mb-4">
+                      🙋 工作人員連結
+                      <span className="ml-2 text-sm font-semibold text-ink-soft">攤位人員用手機開啟，掃來賓的集章 QR 代為蓋章</span>
+                    </summary>
+                    <div className="flex gap-4">
+                      <div
+                        className="w-28 shrink-0 rounded-2xl border-2 border-ink bg-white p-1.5 [&>svg]:h-auto [&>svg]:w-full"
+                        dangerouslySetInnerHTML={{ __html: staffQrs[i] }}
+                      />
+                      <div className="min-w-0 flex-1 space-y-2 text-sm font-semibold">
+                        <p>不用登入，只能幫「{b.name}」集章，看不到任何個資；每次蓋章都會記在操作紀錄。請只交給這一攤的工作人員。</p>
+                        <p className="text-ink-soft">攤位人員用手機相機掃左邊的 QR，或把連結傳給他。外流時按「重新產生」，舊連結立即失效。</p>
+                        <div className="flex flex-wrap gap-2">
+                          <CopyButton text={staffUrls[i]} label="複製連結" />
+                          <form action={resetStaffLinkAction.bind(null, event.id, b.id)}>
+                            <ConfirmSubmit
+                              message={`重新產生後，「${b.name}」目前的工作人員連結會立即失效，需要把新連結再傳給攤位人員。確定？`}
+                              className="btn bg-white !min-h-10 !px-4 !text-sm"
+                            >
+                              🔄 重新產生
+                            </ConfirmSubmit>
+                          </form>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                )}
                 {canEdit && (
                   <details className="group rounded-3xl border-2 border-dashed border-ink/30 p-4">
                     <summary className="cursor-pointer list-none font-bold text-ink-soft group-open:mb-4">✏️ 編輯／刪除</summary>

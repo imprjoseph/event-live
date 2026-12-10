@@ -1,14 +1,14 @@
 import { NextRequest } from "next/server";
-import { and, count, eq, lt, or, lte } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { booths, stamps } from "@/db/schema";
+import { stamps } from "@/db/schema";
 import { err, handle, ok, readJson } from "@/lib/http";
 import { getMe } from "@/lib/participant";
 import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
 import { safeEqual } from "@/lib/crypto";
-import { effectiveGoal, getBoothByPublicCode } from "@/server/booths";
+import { awardStamp, getBoothByPublicCode } from "@/server/booths";
 import { getEventByCode } from "@/server/events";
 
 const bodySchema = z.object({
@@ -57,41 +57,13 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
     }
   }
 
-  const inserted = already[0]
-    ? []
-    : await db
-        .insert(stamps)
-        .values({ eventId: event.id, boothId: booth.id, participantId: me.id, method: booth.verifyMode })
-        .onConflictDoNothing()
-        .returning({ id: stamps.id, createdAt: stamps.createdAt });
-  const isNew = inserted.length > 0;
+  // 已集過時插入會因唯一約束略過，回傳 already=true 與目前進度
+  const r = await awardStamp(event, booth.id, me.id, booth.verifyMode);
 
-  const [mine, boothCount] = await Promise.all([
-    db.select({ n: count() }).from(stamps).where(eq(stamps.participantId, me.id)).then((r) => r[0]?.n ?? 0),
-    db.select({ n: count() }).from(booths).where(eq(booths.eventId, event.id)).then((r) => r[0]?.n ?? 0),
-  ]);
-  const goal = effectiveGoal(event.stampGoal, boothCount);
-  // 「剛好集滿」以這枚章的先後順序判斷：同一人同時在多攤集章時，也只有第 goal 枚會觸發
-  let completedNow = false;
-  if (isNew && mine >= goal) {
-    const s = inserted[0];
-    const order = await db
-      .select({ n: count() })
-      .from(stamps)
-      .where(
-        and(
-          eq(stamps.participantId, me.id),
-          or(lt(stamps.createdAt, s.createdAt), and(eq(stamps.createdAt, s.createdAt), lte(stamps.id, s.id))),
-        ),
-      )
-      .then((r) => r[0]?.n ?? 0);
-    completedNow = order === goal;
-  }
-
-  if (isNew) {
-    void publish(event.id, "stamp.awarded", { boothId: booth.id, completed: completedNow }).catch((e) =>
+  if (r.stamped) {
+    void publish(event.id, "stamp.awarded", { boothId: booth.id, completed: r.completedNow }).catch((e) =>
       console.error("[stamps] publish failed", e),
     );
   }
-  return ok({ stamped: isNew, already: !isNew, count: mine, goal, boothCount, completedNow });
+  return ok(r);
 });
