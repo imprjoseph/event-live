@@ -26,6 +26,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "poll.export_csv": "匯出投票結果",
   "quiz.create": "新增題目",
   "quiz.update": "修改題目",
+  "quiz.import": "批次匯入題目",
   "quiz.delete": "刪除題目",
   "quiz.open": "出題",
   "quiz.close": "截止作答",
@@ -200,6 +201,8 @@ export function describeAudit(action: string, detail: Record<string, unknown>, n
     case "account.enable":
     case "account.reset_link":
       return typeof d.name === "string" ? d.name : "";
+    case "quiz.import":
+      return `${num(d.count) ?? 0} 題`;
     case "reg.settings": {
       const s = { off: "不寄提醒", d1: "前一天寄提醒", d2: "前兩天寄提醒" }[String(d.schedule)] ?? "";
       return [s, d.requireRoster ? "限名單內簽到" : "開放自由簽到"].filter(Boolean).join("・");

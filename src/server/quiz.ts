@@ -3,6 +3,8 @@ import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { participants, quizAnswers, quizQuestions, type QuizOption, type Scene } from "@/db/schema";
 import { err } from "@/lib/http";
+import type { ImportedQuestion } from "@/lib/quiz-import";
+import { optionId } from "@/lib/quiz-options";
 import { publish } from "@/lib/realtime";
 import type { EventRow } from "./events";
 
@@ -58,6 +60,41 @@ export function sameChoice(a: string[], b: string[]) {
 export async function listQuestions(eventId: string): Promise<QuizRow[]> {
   const db = await getDb();
   return db.select().from(quizQuestions).where(eq(quizQuestions.eventId, eventId)).orderBy(asc(quizQuestions.sort), asc(quizQuestions.createdAt));
+}
+
+/** 一個活動最多幾題（批次匯入時檢查） */
+export const QUIZ_MAX_QUESTIONS = 300;
+
+/**
+ * 批次新增題目（已由 parseQuizImport 驗證），排在現有題目之後，全部成功或全部不新增。
+ * 與單題新增一樣都是「準備中」，不會影響進行中的題目。
+ */
+export async function importQuestions(eventId: string, items: ImportedQuestion[]): Promise<number> {
+  if (items.length === 0) return 0;
+  const db = await getDb();
+  return db.transaction(async (tx) => {
+    const [{ n, maxSort }] = await tx
+      .select({ n: count(), maxSort: sql<number>`coalesce(max(${quizQuestions.sort}), -1)::int` })
+      .from(quizQuestions)
+      .where(eq(quizQuestions.eventId, eventId));
+    if (n + items.length > QUIZ_MAX_QUESTIONS) throw err.bad(`每個活動最多 ${QUIZ_MAX_QUESTIONS} 題，目前已有 ${n} 題`, "too_many_questions");
+    const rows = items.map((q, i) => {
+      const options: QuizOption[] = q.kind === "truefalse" ? TRUE_FALSE : q.options.map((label) => ({ id: optionId(), label }));
+      return {
+        eventId,
+        prompt: q.prompt,
+        kind: q.kind,
+        options,
+        correct: q.correct.map((c) => options[c].id),
+        timeLimitSec: q.timeLimitSec,
+        points: q.points,
+        speedBonus: q.speedBonus,
+        sort: Math.min(maxSort + 1 + i, 999),
+      };
+    });
+    await tx.insert(quizQuestions).values(rows);
+    return rows.length;
+  });
 }
 
 export async function getQuestion(eventId: string, id: string): Promise<QuizRow | null> {

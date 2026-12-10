@@ -8,10 +8,11 @@ import { eventState, quizAnswers, quizQuestions, type QuizOption, type Scene } f
 import { audit } from "@/lib/audit";
 import { requireEventRole } from "@/lib/auth";
 import { ApiError, clientIp } from "@/lib/http";
+import { IMPORT_MAX_CHARS, parseQuizImport } from "@/lib/quiz-import";
 import { POINTS, QUIZ_MAX_OPTIONS, TIME_LIMITS, optionId, parseQuizLines } from "@/lib/quiz-options";
 import { publish } from "@/lib/realtime";
 import { getEventById, getState, invalidateStateCache } from "@/server/events";
-import { READY_MS, TRUE_FALSE, answerCount, getQuestion, invalidateQuiz, quizStatus, rescore } from "@/server/quiz";
+import { READY_MS, TRUE_FALSE, answerCount, getQuestion, importQuestions, invalidateQuiz, quizStatus, rescore } from "@/server/quiz";
 import type { FormState } from "./actions";
 
 function fail(e: unknown): FormState {
@@ -108,6 +109,33 @@ export async function createQuestionAction(eventId: string, _: FormState, form: 
     invalidateQuiz(eventId);
     refresh(eventId);
     return { ok: `已新增「${input.prompt}」` };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export type ImportState = { error?: string; ok?: string; details?: string[] } | undefined;
+
+/**
+ * 批次匯入題目（從試算表貼上或上傳 CSV）。前端已先預覽，伺服器仍重新解析與驗證；
+ * 只要有一列有問題就整批不匯入，避免只匯入一半。
+ */
+export async function importQuestionsAction(eventId: string, _: ImportState, form: FormData): Promise<ImportState> {
+  try {
+    const { admin } = await requireEventRole(eventId, "admin");
+    await loadEvent(eventId);
+    const text = form.get("table");
+    if (typeof text !== "string" || !text.trim()) return { error: "請貼上題目或選擇 CSV 檔" };
+    if (text.length > IMPORT_MAX_CHARS) return { error: "內容太長，請分批匯入（每次最多 100 題）" };
+    const r = parseQuizImport(text);
+    if (r.fatal) return { error: r.fatal };
+    if (r.errors.length) return { error: `有 ${r.errors.length} 列需要修正，這次沒有匯入任何題目`, details: r.errors.slice(0, 20).map((e) => `第 ${e.row} 列：${e.reason}`) };
+    if (r.questions.length === 0) return { error: "沒有可匯入的題目" };
+    const n = await importQuestions(eventId, r.questions);
+    await audit(eventId, actor(admin), "quiz.import", { count: n }, await clientIp());
+    invalidateQuiz(eventId);
+    refresh(eventId);
+    return { ok: `已匯入 ${n} 題，都在「準備中」，可以逐題檢查後再出題` };
   } catch (e) {
     return fail(e);
   }

@@ -9,6 +9,7 @@ import { QUIZ_KIND_LABEL, getBoard, listQuestions, questionStats, quizStatus } f
 import {
   createQuestionAction,
   deleteQuestionAction,
+  importQuestionsAction,
   moveQuestionAction,
   resetAllQuizAction,
   resetQuestionAction,
@@ -17,6 +18,7 @@ import {
 import { AutoRefresh, ConfirmSubmit } from "../booths/client-bits";
 import QuizControls, { LeaderboardButton } from "./quiz-controls";
 import QuizForm from "./quiz-form";
+import QuizImport from "./quiz-import";
 
 export const metadata: Metadata = { title: "搶答問答" };
 
@@ -132,6 +134,17 @@ export default async function QuizPage({ params }: PageProps<"/admin/events/[id]
           <summary className="cursor-pointer text-xl font-black">＋ 新增題目</summary>
           <div className="mt-5">
             <QuizForm action={createQuestionAction.bind(null, event.id)} submitLabel="新增題目" resetOnSuccess defaults={{ sort: list.length }} />
+          </div>
+        </details>
+      )}
+
+      {canEdit && (
+        <details className="sticker p-6">
+          <summary className="cursor-pointer text-xl font-black">
+            📋 批次匯入題目 <span className="ml-1 text-sm font-bold text-ink-soft">從 Excel／Google 試算表貼上或上傳 CSV</span>
+          </summary>
+          <div className="mt-5">
+            <QuizImport action={importQuestionsAction.bind(null, event.id)} />
           </div>
         </details>
       )}
