@@ -117,7 +117,12 @@ export default function StampAction({ code, booth, initial }: Props) {
           />
         </div>
       ) : booth.verifyMode === "staff" ? (
-        <p className="font-bold">此攤位由工作人員協助集章，請洽攤位人員。</p>
+        <div className="space-y-3">
+          <p className="font-bold">此攤位由工作人員幫你蓋章：打開集章 QR 給攤位人員掃描。</p>
+          <Link href={`/e/${code}/stamps`} className="btn bg-grape w-full text-white">
+            🙋 打開我的集章 QR
+          </Link>
+        </div>
       ) : (
         <p className="text-lg font-bold">點下面的按鈕，把這攤的印章收進集章卡！</p>
       )}

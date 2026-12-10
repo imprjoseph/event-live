@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { booths } from "@/db/schema";
@@ -15,7 +15,7 @@ const boothSchema = z.object({
   name: z.string().trim().min(1, "請輸入攤位名稱").max(30, "攤位名稱最多 30 字"),
   emoji: z.string().trim().min(1).max(8).default("🎪"),
   description: z.string().trim().max(80, "說明最多 80 字").default(""),
-  verifyMode: z.enum(["self", "code"]),
+  verifyMode: z.enum(["self", "code", "staff"]),
   sort: z.coerce.number().int().min(0).max(999).default(0),
 });
 
@@ -79,6 +79,18 @@ export async function rotateBoothCodeAction(eventId: string, boothId: string) {
     .set({ verifyCode: randomDigits(4) })
     .where(and(eq(booths.id, boothId), eq(booths.eventId, eventId)));
   await audit(eventId, actor(admin), "booth.rotate_code", { boothId }, await clientIp());
+  paths(eventId);
+}
+
+/** 重新產生工作人員連結：舊連結（含已分享出去的）立即失效 */
+export async function resetStaffLinkAction(eventId: string, boothId: string) {
+  const { admin } = await requireEventRole(eventId, "admin");
+  const db = await getDb();
+  await db
+    .update(booths)
+    .set({ staffKeyVersion: sql`${booths.staffKeyVersion} + 1` })
+    .where(and(eq(booths.id, boothId), eq(booths.eventId, eventId)));
+  await audit(eventId, actor(admin), "booth.staff_link_reset", { boothId }, await clientIp());
   paths(eventId);
 }
 

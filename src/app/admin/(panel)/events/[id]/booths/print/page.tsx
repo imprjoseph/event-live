@@ -57,7 +57,9 @@ export default async function PrintBoothsPage({ params }: PageProps<"/admin/even
               />
             </div>
             <p className="rounded-full border-[2.5px] border-ink bg-yellow px-6 py-2 text-xl font-black">
-              📱 用手機相機掃描，集一個章！{b.verifyMode === "code" ? "（請向攤位人員索取驗證碼）" : ""}
+              {b.verifyMode === "staff"
+                ? "🙋 打開手機集章卡的「我的集章 QR」，給攤位人員掃描就能集章！"
+                : `📱 用手機相機掃描，集一個章！${b.verifyMode === "code" ? "（請向攤位人員索取驗證碼）" : ""}`}
             </p>
           </section>
         ))}
