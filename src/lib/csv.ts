@@ -19,8 +19,11 @@ export function csvResponse(filename: string, body: string): Response {
   });
 }
 
-/** 解析 CSV（支援 BOM、引號、引號內的逗號與換行、CRLF）。回傳二維字串陣列，略過全空白的列 */
-export function parseCsv(text: string): string[][] {
+/**
+ * 解析 CSV（支援 BOM、引號、引號內的逗號與換行、CRLF）。回傳二維字串陣列，略過全空白的列。
+ * delimiter 傳 "\t" 可解析從 Excel／Google 試算表直接複製貼上的內容。
+ */
+export function parseCsv(text: string, delimiter = ","): string[][] {
   const s = text.replace(/^﻿/, "");
   const rows: string[][] = [];
   let row: string[] = [];
@@ -36,7 +39,7 @@ export function parseCsv(text: string): string[][] {
         } else quoted = false;
       } else cell += c;
     } else if (c === '"' && cell === "") quoted = true;
-    else if (c === ",") {
+    else if (c === delimiter) {
       row.push(cell);
       cell = "";
     } else if (c === "\n" || c === "\r") {
