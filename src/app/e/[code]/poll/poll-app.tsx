@@ -1,5 +1,6 @@
 "use client";
 
+import { E, Icon } from "@/components/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, cx } from "@/components/ui";
 import { api } from "@/lib/client-fetch";
@@ -90,10 +91,10 @@ export default function PollApp({
 
   return (
     <div className="space-y-5">
-      {offline && <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold">📡 連線不穩，正在重新連線…</p>}
+      {offline && <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold"><E i="wifi">📡</E> 連線不穩，正在重新連線…</p>}
       {open.length === 0 && (
         <div className="sticker p-8 text-center">
-          <p className="text-5xl">⏳</p>
+          <p className="text-5xl text-ink-soft"><E i="clock">⏳</E></p>
           <p className="mt-3 text-lg font-black">目前沒有開放中的投票</p>
           <p className="mt-1 text-sm font-semibold text-ink-soft">主持人開始投票後，這裡會自動出現，請保持頁面開啟</p>
         </div>
@@ -173,7 +174,7 @@ function PollCard({
         <h3 className="text-xl font-black leading-snug">{poll.title}</h3>
         {isOpen ? (
           <span className="shrink-0 rounded-full border-2 border-ink bg-pink px-2 py-0.5 text-xs font-black text-white">
-            {left !== null ? `⏱ ${left}s` : "投票中"}
+            {left !== null ? <><E>⏱ </E>{left}<span className="ico"> 秒</span><span className="emo">s</span></> : "投票中"}
           </span>
         ) : (
           <span className="shrink-0 rounded-full border-2 border-ink bg-white px-2 py-0.5 text-xs font-bold">已截止</span>
@@ -201,7 +202,10 @@ function PollCard({
                   }}
                   className={cx("focus-ring text-5xl transition-transform active:scale-90", n <= rating ? "scale-110" : "opacity-30 grayscale")}
                 >
-                  ⭐
+                  <span className="emo">⭐</span>
+                  <span className="ico text-pink">
+                    <Icon name="star" filled={n <= rating} />
+                  </span>
                 </button>
               ))}
             </div>
@@ -239,14 +243,20 @@ function PollCard({
           )}
           {error && <Alert>{error}</Alert>}
           <button type="button" onClick={submit} disabled={pending} className="btn block w-full bg-pink text-white disabled:opacity-60">
-            {pending ? "送出中…" : voted ? "更新我的選擇" : "送出投票 🗳️"}
+            {pending ? "送出中…" : voted ? "更新我的選擇" : <>送出投票<E> 🗳️</E></>}
           </button>
         </>
       ) : (
         <>
           {voted && (
             <p className={cx("rounded-2xl bg-mint-soft px-4 py-2 font-black", justVoted && "animate-pop")}>
-              ✅ 已投票{poll.kind === "rating" ? `：${"⭐".repeat(poll.myVote!.rating ?? 0)}` : ""}
+              <E i="check">✅</E> 已投票
+              {poll.kind === "rating" && (
+                <>
+                  ：<E>{"⭐".repeat(poll.myVote!.rating ?? 0)}</E>
+                  <span className="ico">{poll.myVote!.rating} 分</span>
+                </>
+              )}
               {isOpen && poll.allowChange && (
                 <button type="button" onClick={() => setEditing(true)} className="ml-2 text-sm font-bold text-ink-soft underline">
                   修改
@@ -259,7 +269,7 @@ function PollCard({
             <ResultBars poll={poll} results={poll.results} />
           ) : (
             <p className="text-sm font-semibold text-ink-soft">
-              {poll.resultMode === "hidden" ? "結果由主辦單位統一公布" : "截止後公布結果，請看大螢幕 👀"}
+              {poll.resultMode === "hidden" ? "結果由主辦單位統一公布" : <>截止後公布結果，請看大螢幕<E> 👀</E></>}
             </p>
           )}
         </>
@@ -278,7 +288,7 @@ function ResultBars({ poll, results }: { poll: PhonePoll; results: Results }) {
         </p>
         {[...results.ratings].map((n, i) => ({ n, s: i + 1 })).reverse().map(({ n, s }) => (
           <div key={s} className="flex items-center gap-2 text-sm font-bold">
-            <span className="w-10 shrink-0">{s} ⭐</span>
+            <span className="w-10 shrink-0">{s} <E i="star">⭐</E></span>
             <div className="h-4 flex-1 overflow-hidden rounded-full border-2 border-ink bg-white">
               <div className="h-full bg-yellow transition-[width] duration-700" style={{ width: `${(n / max) * 100}%` }} />
             </div>

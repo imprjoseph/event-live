@@ -64,7 +64,7 @@ export function LiveCode({ eventId, size = "md" }: { eventId: string; size?: "md
           <span
             key={`${data?.code}-${i}`}
             className={cx(
-              "grid place-items-center border-ink bg-yellow font-display font-bold text-ink animate-pop",
+              "grid place-items-center border-ink bg-yellow font-display font-bold leading-none text-ink animate-pop",
               xl
                 ? "h-[34vh] w-[22vh] rounded-[4vh] border-[1vh] text-[26vh] shadow-[0_1.4vh_0_#1c1530]"
                 : "h-20 w-14 rounded-2xl border-[3px] text-5xl shadow-[0_4px_0_#2b2140]",

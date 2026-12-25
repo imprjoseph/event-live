@@ -1,3 +1,5 @@
+import { EventCover } from "@/components/event-cover";
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Badge, Brand, Confetti, MODE_EMOJI, MODE_LABEL } from "@/components/ui";
@@ -21,13 +23,17 @@ export default async function EntryPage({ params, searchParams }: PageProps<"/e/
   if (await getMe(event.id)) redirect(next ?? `/e/${event.code}/home`);
 
   const dateText = event.startsAt
-    ? new Intl.DateTimeFormat("zh-TW", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" }).format(event.startsAt)
+    ? new Intl.DateTimeFormat("zh-TW", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Taipei" }).format(event.startsAt)
     : null;
 
   return (
     <main className="bg-dots relative min-h-dvh overflow-hidden" style={{ "--theme": event.themeColor } as React.CSSProperties}>
       <Confetti />
       <div className="relative mx-auto flex max-w-md flex-col gap-5 px-4 pb-10 pt-6">
+        {event.mode === "forum" ? (
+          <EventCover event={event} />
+        ) : (
+          <>
         <header className="flex items-center justify-between">
           <Brand />
           <Badge tone="white">
@@ -52,15 +58,17 @@ export default async function EntryPage({ params, searchParams }: PageProps<"/e/
             {event.venue && <Badge tone="white">📍 {event.venue}</Badge>}
           </div>
         </section>
+          </>
+        )}
 
         {next && event.status !== "ended" && (
           <p className="rounded-2xl border-[2.5px] border-ink bg-yellow-soft px-4 py-3 text-center font-bold">
-            🎟️ 先完成簽到，馬上帶你回到攤位集章！
+            <E>🎟️ </E>先完成簽到，馬上帶你回到剛才的頁面！
           </p>
         )}
 
         {event.status === "ended" ? (
-          <div className="sticker p-6 text-center text-lg font-bold">活動已結束，謝謝你的參與 🎉</div>
+          <div className="sticker p-6 text-center text-lg font-bold">活動已結束，謝謝你的參與<E> 🎉</E></div>
         ) : (
           <CheckinForm
             code={event.code}

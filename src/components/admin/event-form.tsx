@@ -27,6 +27,8 @@ export type EventFormDefaults = {
   checkinLocked?: string | null;
 };
 
+/** 研討會用的沉穩主題色 */
+const PRO_COLORS = ["#1f4e79", "#0f5c66", "#1d5c45", "#4a3f8c", "#7a2438", "#8a4b14", "#3b4856", "#16212e"];
 const COLORS = ["#ff5a7a", "#ff8f5a", "#ffb81c", "#1fbf9a", "#4d8dff", "#8b5cf6", "#e0457b", "#2b2140"];
 
 const IDENTITY_LABEL: Record<IdentityMode, string> = {
@@ -94,6 +96,8 @@ export default function EventForm({
                   if (isNew) {
                     setMods(MODULE_DEFAULTS[m]);
                     setIdentity(IDENTITY_DEFAULT[m]);
+                    // 還沒自訂顏色時，換成該模式的預設色
+                    if ([...COLORS, ...PRO_COLORS].includes(color)) setColor((m === "forum" ? PRO_COLORS : COLORS)[0]);
                     setExtras({ opt_org: m === "forum", opt_title: m === "forum", opt_email: m === "forum" });
                   }
                 }} className="sr-only" />
@@ -135,9 +139,10 @@ export default function EventForm({
 
       <fieldset>
         <legend className="mb-2 text-[15px] font-extrabold">主題色</legend>
+        {mode === "forum" && <p className="mb-3 text-sm font-semibold text-ink-soft">研討會採用專業風格，太亮的顏色會自動調深，確保文字清楚。</p>}
         <input type="hidden" name="themeColor" value={color} />
         <div className="flex flex-wrap items-center gap-3">
-          {COLORS.map((c) => (
+          {(mode === "forum" ? PRO_COLORS : COLORS).map((c) => (
             <button
               key={c}
               type="button"

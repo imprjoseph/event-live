@@ -1,3 +1,4 @@
+import { ToneRoot } from "@/components/tone-root";
 import type { Metadata } from "next";
 import { ApiError } from "@/lib/http";
 import { qrSvg } from "@/lib/qr";
@@ -38,6 +39,8 @@ export default async function ScreenPage({ params, searchParams }: PageProps<"/s
     event.modules.quiz ? qrSvg(quizUrl) : Promise.resolve(""),
   ]);
   return (
-    <ScreenApp code={event.code} token={token!} initial={snap} joinUrl={joinUrl} qr={qr} pollUrl={pollUrl} pollQr={pollQr} quizUrl={quizUrl} quizQr={quizQr} />
+    <ToneRoot mode={event.mode} themeColor={event.themeColor} stage>
+      <ScreenApp code={event.code} token={token!} initial={snap} joinUrl={joinUrl} qr={qr} pollUrl={pollUrl} pollQr={pollQr} quizUrl={quizUrl} quizQr={quizQr} />
+    </ToneRoot>
   );
 }

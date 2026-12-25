@@ -1,3 +1,5 @@
+import { EventCover } from "@/components/event-cover";
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -26,6 +28,10 @@ export default async function OnsitePage({ params }: PageProps<"/e/[code]/onsite
     <main className="bg-dots relative min-h-dvh overflow-hidden" style={{ "--theme": event.themeColor } as React.CSSProperties}>
       <Confetti dense={!!me?.verifiedAt} />
       <div className="relative mx-auto flex max-w-md flex-col gap-5 px-4 pb-12 pt-6">
+        {event.mode === "forum" ? (
+          <EventCover event={event} label="現場報到" />
+        ) : (
+          <>
         <header className="flex items-center justify-between">
           <Brand />
           {me && (
@@ -47,13 +53,15 @@ export default async function OnsitePage({ params }: PageProps<"/e/[code]/onsite
             </div>
           )}
         </section>
+          </>
+        )}
 
         {ended ? (
-          <div className="sticker p-6 text-center text-lg font-bold">活動已結束，報到已截止。謝謝你的參與 🎉</div>
+          <div className="sticker p-6 text-center text-lg font-bold">活動已結束，報到已截止。謝謝你的參與<E> 🎉</E></div>
         ) : me?.verifiedAt ? (
           <section className="sticker flex flex-col items-center gap-3 bg-mint-soft p-6 text-center animate-pop">
             <span className="grid h-24 w-24 place-items-center rounded-full border-[3px] border-ink bg-mint text-5xl text-white shadow-[0_5px_0_#2b2140]">
-              ✓
+              <E i="check">✓</E>
             </span>
             <h2 className="text-[28px] font-black">報到完成！</h2>
             {me.seq && (
@@ -63,13 +71,13 @@ export default async function OnsitePage({ params }: PageProps<"/e/[code]/onsite
               </div>
             )}
             <div className="flex items-center gap-3 rounded-2xl border-[2.5px] border-ink bg-white px-4 py-2">
-              <Avatar emoji={me.avatar} bg={avatarBg(me.avatar)} size={40} />
+              <Avatar name={me.displayName} emoji={me.avatar} bg={avatarBg(me.avatar)} size={40} />
               <span className="max-w-[160px] truncate text-lg font-black">{me.displayName}</span>
             </div>
             <p className="font-bold text-ink-soft">
               {timeFmt.format(me.verifiedAt)} 完成{me.verifiedBy === SELF_CHECKIN ? "自助報到" : "櫃台報到"}
             </p>
-            <Link href={`/e/${event.code}/home`} className="btn mt-2 w-full bg-yellow">
+            <Link href={`/e/${event.code}/home`} className={event.mode === "forum" ? "btn mt-2 w-full bg-pink text-white" : "btn mt-2 w-full bg-yellow"}>
               進入活動首頁 →
             </Link>
           </section>

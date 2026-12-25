@@ -43,6 +43,7 @@ export async function screenSnapshot(event: EventRow) {
       tagline: event.tagline,
       mode: event.mode,
       venue: event.venue,
+      startsAt: event.startsAt?.getTime() ?? null,
       themeColor: event.themeColor,
       logoUrl: event.logoUrl,
     },

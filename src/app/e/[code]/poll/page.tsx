@@ -1,3 +1,4 @@
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -27,13 +28,13 @@ export default async function PollPage({ params, searchParams }: PageProps<"/e/[
             <Brand />
           </Link>
           <Link href={`/e/${event.code}/home`} className="btn bg-white !min-h-10 !px-4 !text-sm">
-            🏠 首頁
+            <E i="home">🏠</E> 首頁
           </Link>
         </header>
         <section className="sticker bg-sky-soft p-5 animate-rise">
           <p className="text-sm font-bold text-ink-soft">{event.name}</p>
           <h1 className="text-[28px] font-black">
-            即時<span className="highlight">投票</span> 🗳️
+            即時<span className="highlight">投票</span><E> 🗳️</E>
           </h1>
           <p className="mt-1 text-sm font-semibold text-ink-soft">每題每人一票，結果會即時出現在大螢幕上</p>
         </section>
