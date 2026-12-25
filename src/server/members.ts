@@ -55,11 +55,14 @@ export async function listPendingInvites(eventId: string): Promise<PendingInvite
   return rows.map((r) => ({ ...r, role: r.role ?? "staff" }));
 }
 
-async function newLink(values: Omit<typeof adminInvites.$inferInsert, "tokenHash" | "expiresAt">) {
+export async function newLink(values: Omit<typeof adminInvites.$inferInsert, "tokenHash" | "expiresAt">, ttlMs = LINK_TTL_HOURS * 3600_000) {
   const db = await getDb();
   const token = randomToken(32);
-  await db.insert(adminInvites).values({ ...values, tokenHash: sha256(token), expiresAt: new Date(Date.now() + LINK_TTL_HOURS * 3600_000) });
-  return token;
+  const [row] = await db
+    .insert(adminInvites)
+    .values({ ...values, tokenHash: sha256(token), expiresAt: new Date(Date.now() + ttlMs) })
+    .returning({ id: adminInvites.id });
+  return { id: row.id, token };
 }
 
 export type AddResult = { kind: "added"; userId: string; name: string } | { kind: "invited"; token: string };
@@ -80,7 +83,7 @@ export async function addMember(eventId: string, actor: Actor, emailRaw: string,
     return { kind: "added", userId: user.id, name: user.name };
   }
   await db.delete(adminInvites).where(and(eq(adminInvites.eventId, eventId), eq(adminInvites.email, email), eq(adminInvites.kind, "invite"), isNull(adminInvites.usedAt)));
-  const token = await newLink({ kind: "invite", email, eventId, role, createdBy: actor.admin.id });
+  const { token } = await newLink({ kind: "invite", email, eventId, role, createdBy: actor.admin.id });
   return { kind: "invited", token };
 }
 
@@ -206,7 +209,7 @@ export type AcceptResult = { userId: string; name: string; eventId: string | nul
  */
 export async function acceptLink(token: string, input: { name?: string; password: string }): Promise<AcceptResult> {
   const info = await getLink(token);
-  if (!info) throw err.bad("連結已失效或已被使用，請向活動管理者索取新的連結");
+  if (!info) throw err.bad("連結已失效或已被使用，請重新取得連結");
   const passwordHash = await hashPassword(input.password);
   const db = await getDb();
   return db.transaction(async (tx) => {
@@ -215,7 +218,7 @@ export async function acceptLink(token: string, input: { name?: string; password
       .set({ usedAt: new Date() })
       .where(and(eq(adminInvites.id, info.id), isNull(adminInvites.usedAt), gt(adminInvites.expiresAt, new Date())))
       .returning({ id: adminInvites.id });
-    if (!used.length) throw err.bad("連結已失效或已被使用，請向活動管理者索取新的連結");
+    if (!used.length) throw err.bad("連結已失效或已被使用，請重新取得連結");
 
     if (info.kind === "reset") {
       await tx.update(adminUsers).set({ passwordHash }).where(eq(adminUsers.id, info.userId!));
@@ -294,14 +297,15 @@ export async function createResetLink(actor: AdminUser, userId: string) {
   if (user.disabledAt) throw err.bad("帳號已停用，請先啟用再重設密碼");
   const db = await getDb();
   await db.delete(adminInvites).where(and(eq(adminInvites.userId, userId), eq(adminInvites.kind, "reset"), isNull(adminInvites.usedAt)));
-  const token = await newLink({ kind: "reset", email: user.email, userId, createdBy: actor.id });
+  const { token } = await newLink({ kind: "reset", email: user.email, userId, createdBy: actor.id });
   return { name: user.name, token };
 }
 
-/** 變更自己的密碼後，登出其他裝置（保留目前這台） */
+/** 變更自己的密碼後，登出其他裝置（保留目前這台），並作廢尚未使用的重設連結 */
 export async function setOwnPassword(userId: string, password: string, keepSessionId: string | null) {
   const db = await getDb();
   await db.update(adminUsers).set({ passwordHash: await hashPassword(password) }).where(eq(adminUsers.id, userId));
+  await db.delete(adminInvites).where(and(eq(adminInvites.userId, userId), eq(adminInvites.kind, "reset"), isNull(adminInvites.usedAt)));
   await db
     .delete(adminSessions)
     .where(keepSessionId ? and(eq(adminSessions.userId, userId), ne(adminSessions.id, keepSessionId)) : eq(adminSessions.userId, userId));

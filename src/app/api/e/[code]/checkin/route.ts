@@ -6,12 +6,12 @@ import { audit } from "@/lib/audit";
 import { verifyPassword } from "@/lib/auth";
 import { isValidAvatar } from "@/lib/avatars";
 import { checkinBodySchema, validateCheckinFields } from "@/lib/checkin-validate";
-import { clientIp, err, handle, ok, readJson } from "@/lib/http";
+import { ApiError, clientIp, err, handle, ok, readJson } from "@/lib/http";
 import { getMe, identityHash, participantToken, setParticipantCookie } from "@/lib/participant";
 import { checkOnsiteCode } from "@/lib/onsite-code";
 import { assertUnderLimit, rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
-import { checkinCount, getEventByCode } from "@/server/events";
+import { checkinCount, getEventByCode, invalidateEventCache } from "@/server/events";
 import { insertParticipant } from "@/server/participants";
 import { linkRegistration } from "@/server/registrations";
 import { ONSITE_GUESS, SELF_CHECKIN, announceOnsite, selfVerify } from "@/server/onsite";
@@ -81,13 +81,20 @@ export const POST = handle(async (req: NextRequest, ctx: RouteContext<"/api/e/[c
   }
 
   // 依唯一約束 (event_id, identity_hash) 防止重複簽到，並配發報到序號
-  const created = await insertParticipant({
-    eventId: event.id,
-    identityHash: idHash,
-    displayName: body.displayName,
-    avatar: body.avatar,
-    fields: v.values,
-    ...(onsite ? { verifiedAt: new Date(), verifiedBy: SELF_CHECKIN } : {}),
+  const created = await insertParticipant(
+    {
+      eventId: event.id,
+      identityHash: idHash,
+      displayName: body.displayName,
+      avatar: body.avatar,
+      fields: v.values,
+      ...(onsite ? { verifiedAt: new Date(), verifiedBy: SELF_CHECKIN } : {}),
+    },
+    event.checkinFields,
+  ).catch((e) => {
+    // 這台機器的活動快取是舊的：清掉，讓重新送出時用新欄位
+    if (e instanceof ApiError && e.code === "checkin_fields_changed") invalidateEventCache(event.code);
+    throw e;
   });
 
   if (created) {

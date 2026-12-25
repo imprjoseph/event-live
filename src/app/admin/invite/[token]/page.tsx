@@ -8,7 +8,7 @@ import { adminUsers } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import AcceptForm from "./accept-form";
 
-export const metadata: Metadata = { title: "加入活動團隊", robots: { index: false } };
+export const metadata: Metadata = { title: "設定後台帳號", robots: { index: false } };
 
 export default async function InvitePage({ params }: PageProps<"/admin/invite/[token]">) {
   const { token } = await params;
@@ -32,10 +32,15 @@ export default async function InvitePage({ params }: PageProps<"/admin/invite/[t
                 🔗
               </p>
               <h1 className="mt-3 text-2xl font-black">連結已失效</h1>
-              <p className="mt-2 font-semibold text-ink-soft">連結可能已過期（72 小時）、已經使用過，或被取消。請向活動管理者索取新的連結。</p>
-              <Link href="/admin/login" className="btn mt-5 bg-white">
-                前往登入
-              </Link>
+              <p className="mt-2 font-semibold text-ink-soft">連結可能已過期、已經使用過，或被新的連結取代。忘記密碼請重新申請；受邀加入活動請向活動管理者索取新的連結。</p>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <Link href="/admin/login" className="btn bg-white">
+                  前往登入
+                </Link>
+                <Link href="/admin/forgot" className="btn bg-white">
+                  忘記密碼
+                </Link>
+              </div>
             </div>
           ) : link.kind === "reset" ? (
             <>

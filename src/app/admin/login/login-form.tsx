@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { Alert, Button, Field } from "@/components/ui";
 import { loginAction } from "../actions";
@@ -18,6 +19,11 @@ export default function LoginForm() {
       <Button type="submit" block disabled={pending}>
         {pending ? "登入中…" : "登入"}
       </Button>
+      <p className="text-center">
+        <Link href="/admin/forgot" className="inline-block px-3 py-2 text-sm font-bold text-ink-soft underline hover:text-ink">
+          忘記密碼？
+        </Link>
+      </p>
     </form>
   );
 }

@@ -87,6 +87,8 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
     inflight.current = false;
     setBusy(false);
     setError(res.error.message);
+    // 頁面開著時主辦人改了簽到欄位：載入新欄位，已填的內容會保留
+    if (res.error.code === "checkin_fields_changed" || res.error.code.startsWith("field:")) router.refresh();
     if (res.error.code === "wrong_onsite_code") {
       setOnsiteCode("");
       document.getElementById("f-onsite")?.focus();

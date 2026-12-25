@@ -9,11 +9,21 @@ export function normalizeValue(type: CheckinField["type"], value: string): strin
   return v;
 }
 
+/** 計算身分雜湊所用的欄位：identity 欄位，沒有設定時用必填欄位 */
+function keyFieldsOf(fields: CheckinField[]) {
+  const ids = fields.filter((f) => f.identity);
+  return ids.length ? ids : fields.filter((f) => f.required);
+}
+
+/** 兩組欄位算出的身分雜湊是否一致 */
+export function sameIdentity(a: CheckinField[], b: CheckinField[]): boolean {
+  const sig = (fs: CheckinField[]) => keyFieldsOf(fs).map((f) => `${f.key}:${f.type}`).join("|");
+  return sig(a) === sig(b);
+}
+
 /** 依活動的 identity 欄位計算不可逆雜湊，用於防重複簽到 */
 export function identityHash(eventId: string, fields: CheckinField[], values: Record<string, string>): string {
-  const ids = fields.filter((f) => f.identity);
-  const keyFields = ids.length ? ids : fields.filter((f) => f.required);
-  const parts = keyFields.map((f) => `${f.key}=${normalizeValue(f.type, values[f.key] ?? "").toLowerCase()}`);
+  const parts = keyFieldsOf(fields).map((f) => `${f.key}=${normalizeValue(f.type, values[f.key] ?? "").toLowerCase()}`);
   return hmac(`identity:${eventId}:${parts.join("|")}`);
 }
 

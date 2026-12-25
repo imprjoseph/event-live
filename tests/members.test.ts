@@ -5,6 +5,8 @@ import { adminInvites, adminSessions, adminUsers, eventMembers, events, type Mem
 import type { AdminUser } from "@/lib/auth";
 import { describeAudit } from "@/lib/audit-format";
 import { assignableRoles, canManageRole } from "@/lib/roles";
+import { buildResetEmail } from "@/lib/reset-email";
+import { requestPasswordReset } from "@/server/password-reset";
 import {
   acceptLink,
   addMember,
@@ -168,5 +170,65 @@ describe("成員與邀請", () => {
     await setOwnPassword(owner.id, "another-pass-1", "sess-owner-here");
     const left = await d.select({ id: adminSessions.id }).from(adminSessions).where(eq(adminSessions.userId, owner.id));
     expect(left.map((s) => s.id)).toEqual(["sess-owner-here"]);
+  });
+
+  describe("忘記密碼", () => {
+    const base = "https://hilive.example.com";
+    const outbox: { to: string; text: string }[] = [];
+    const send = async (m: { to: string; text: string }) => {
+      outbox.push(m);
+      return { via: "test" };
+    };
+    const lastToken = () => outbox.at(-1)!.text.match(/https:\/\/hilive\.example\.com\/admin\/invite\/([A-Za-z0-9_-]+)/)![1];
+
+    it("系統管理員也能收到連結；60 分鐘內有效、用一次即失效，並登出所有裝置", async () => {
+      const d = await getDb();
+      await d.insert(adminSessions).values({ id: "sess-root", userId: superAdmin.id, expiresAt: new Date(Date.now() + 3600_000) });
+      expect(await requestPasswordReset(" ROOT@example.com ", base, "test", send)).toBe("sent");
+      expect(outbox.at(-1)!.to).toBe("root@example.com");
+      const token = lastToken();
+      const info = await getLink(token);
+      expect(info).toMatchObject({ kind: "reset", userId: superAdmin.id });
+      const minutes = (info!.expiresAt.getTime() - Date.now()) / 60_000;
+      expect(minutes).toBeGreaterThan(58);
+      expect(minutes).toBeLessThanOrEqual(60);
+      await acceptLink(token, { password: "forgot-pass-123" });
+      expect(await d.select().from(adminSessions).where(eq(adminSessions.userId, superAdmin.id))).toHaveLength(0);
+      await expect(acceptLink(token, { password: "forgot-pass-456" })).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("沒有帳號或已停用時不寄信、不建立連結", async () => {
+      const d = await getDb();
+      const off = await user("off@example.com", "停用者");
+      await d.update(adminUsers).set({ disabledAt: new Date() }).where(eq(adminUsers.id, off.id));
+      const n = outbox.length;
+      expect(await requestPasswordReset("nobody@example.com", base, "test", send)).toBe("skipped");
+      expect(await requestPasswordReset("off@example.com", base, "test", send)).toBe("skipped");
+      expect(outbox).toHaveLength(n);
+      expect(await d.select().from(adminInvites).where(eq(adminInvites.email, "off@example.com"))).toHaveLength(0);
+    });
+
+    it("重新申請後只有最新連結有效；寄送失敗時先前的連結仍可用", async () => {
+      await requestPasswordReset("owner@example.com", base, "test", send);
+      const first = lastToken();
+      await requestPasswordReset("owner@example.com", base, "test", send);
+      const second = lastToken();
+      expect(await getLink(first)).toBeNull();
+      const broken = async () => {
+        throw new Error("smtp down");
+      };
+      expect(await requestPasswordReset("owner@example.com", base, "test", broken)).toBe("failed");
+      expect(await getLink(second)).not.toBeNull();
+      const d = await getDb();
+      expect(await d.select().from(adminInvites).where(eq(adminInvites.userId, owner.id))).toHaveLength(1);
+      await setOwnPassword(owner.id, "changed-myself-1", null);
+      expect(await getLink(second)).toBeNull();
+    });
+
+    it("信件內容會跳脫 HTML", () => {
+      const m = buildResetEmail({ name: "<b>x</b>", url: `${base}/admin/invite/abc`, minutes: 60 });
+      expect(m.html).not.toContain("<b>x</b>");
+      expect(m.text).toContain(`${base}/admin/invite/abc`);
+    });
   });
 });

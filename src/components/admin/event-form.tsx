@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import type { EventMode, EventModules } from "@/db/schema";
+import type { CheckinOptions, IdentityMode } from "@/lib/checkin-fields";
 import { MODULE_DEFAULTS, MODULE_INFO, boothLabel, type ModuleKey } from "@/lib/modules";
 import { Alert, Button, Field, MODE_EMOJI, MODE_LABEL, cx } from "@/components/ui";
 import type { FormState } from "@/app/admin/actions";
@@ -21,12 +22,22 @@ export type EventFormDefaults = {
   modules?: EventModules;
   hasPassword?: boolean;
   status?: "draft" | "live" | "ended";
+  checkin?: CheckinOptions;
+  /** 已有簽到或報名資料時的說明；有值就不能改簽到資料 */
+  checkinLocked?: string | null;
 };
 
 const COLORS = ["#ff5a7a", "#ff8f5a", "#ffb81c", "#1fbf9a", "#4d8dff", "#8b5cf6", "#e0457b", "#2b2140"];
 
+const IDENTITY_LABEL: Record<IdentityMode, string> = {
+  name_employee: "姓名 + 員工編號（企業活動）",
+  name_phone: "姓名 + 手機號碼（研討會、公開活動）",
+  name_email: "姓名 + Email",
+  nickname: "只填暱稱（公開活動，無法嚴格防重複）",
+};
+
 /** 新活動的預設簽到資料：研討會用姓名＋手機（外部來賓沒有員編） */
-const IDENTITY_DEFAULT: Record<EventMode, string> = { gala: "name_employee", forum: "name_phone", fair: "name_employee" };
+const IDENTITY_DEFAULT: Record<EventMode, IdentityMode> = { gala: "name_employee", forum: "name_phone", fair: "name_employee" };
 
 export default function EventForm({
   action,
@@ -40,15 +51,33 @@ export default function EventForm({
   const [state, formAction, pending] = useActionState(action, undefined);
   const [mode, setMode] = useState<EventMode>(defaults.mode ?? "gala");
   const [color, setColor] = useState(defaults.themeColor ?? "#ff5a7a");
-  const [identity, setIdentity] = useState<string>(IDENTITY_DEFAULT[defaults.mode ?? "gala"]);
-  const [extras, setExtras] = useState((defaults.mode ?? "gala") === "forum");
+  const [identity, setIdentity] = useState<IdentityMode>(defaults.checkin?.mode ?? IDENTITY_DEFAULT[defaults.mode ?? "gala"]);
+  const [extras, setExtras] = useState(() => {
+    const c = defaults.checkin;
+    return { opt_org: !!c?.org, opt_title: !!c?.title, opt_email: !!c?.email };
+  });
+  const passwordRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (state?.ok && passwordRef.current) passwordRef.current.value = "";
+  }, [state]);
+  const checkinLocked = !isNew && !!defaults.checkinLocked;
   const [mods, setMods] = useState<Record<ModuleKey, boolean>>(() => {
     const base = MODULE_DEFAULTS[defaults.mode ?? "gala"];
     return { ...base, ...defaults.modules, booths: defaults.boothsEnabled ?? base.booths };
   });
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form
+      action={formAction}
+      onSubmit={(e) => {
+        // React 19 在 action 結束後會重設表單，讓模式、模組、簽到資料的畫面跳回舊值，再按一次儲存就會改回去。
+        // 自行送出可避免重設；儲存失敗時已填的內容也會保留
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => formAction(data));
+      }}
+      className="space-y-6"
+    >
       <fieldset className="space-y-2">
         <legend className="mb-2 text-[15px] font-extrabold">活動模式</legend>
         <div className="grid grid-cols-3 gap-3">
@@ -65,7 +94,7 @@ export default function EventForm({
                   if (isNew) {
                     setMods(MODULE_DEFAULTS[m]);
                     setIdentity(IDENTITY_DEFAULT[m]);
-                    setExtras(m === "forum");
+                    setExtras({ opt_org: m === "forum", opt_title: m === "forum", opt_email: m === "forum" });
                   }
                 }} className="sr-only" />
               <span className="text-3xl">{MODE_EMOJI[m]}</span>
@@ -169,42 +198,66 @@ export default function EventForm({
         <Field label="集滿幾章算完成（可抽獎）" htmlFor="stampGoal">
           <input id="stampGoal" name="stampGoal" type="number" min={1} max={50} className="input" defaultValue={defaults.stampGoal ?? 3} />
         </Field>
-        {isNew && (
-          <Field label="簽到必填資料" htmlFor="identityMode" hint="用於防止同一人重複簽到，抽獎、領獎時也用來核對身分；建立後無法更改">
-            <select id="identityMode" name="identityMode" className="input" value={identity} onChange={(e) => setIdentity(e.target.value)}>
-              <option value="name_employee">姓名 + 員工編號（企業活動）</option>
-              <option value="name_phone">姓名 + 手機號碼（研討會、公開活動）</option>
-              <option value="name_email">姓名 + Email</option>
-              <option value="nickname">只填暱稱（公開活動，無法嚴格防重複）</option>
-            </select>
-          </Field>
-        )}
-        {isNew && (
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-2 text-[15px] font-extrabold">選填資料（參加者可不填）</legend>
-            <div className="flex flex-wrap gap-3">
-              {(
-                [
-                  ["opt_org", "服務單位"],
-                  ["opt_title", "職稱"],
-                  ...(identity === "name_email" ? [] : [["opt_email", "Email"]]),
-                ] as [string, string][]
-              ).map(([name, label]) => (
-                <label key={`${name}-${extras}`} className="flex cursor-pointer items-center gap-2 rounded-2xl border-[2.5px] border-ink bg-white px-4 py-2 font-bold">
-                  <input type="checkbox" name={name} defaultChecked={extras} className="h-5 w-5 accent-mint" />
-                  {label}
-                </label>
-              ))}
-            </div>
-            <p className="mt-2 text-sm font-semibold text-ink-soft">會出現在簽到表單與出席名單、得獎報表中。屬個資，請只收需要的欄位。</p>
-          </fieldset>
-        )}
+        <Field
+          label="簽到必填資料"
+          htmlFor="identityMode"
+          hint={
+            checkinLocked
+              ? `🔒 ${defaults.checkinLocked}，不能再改（改了會無法防止重複簽到）`
+              : "用於防止同一人重複簽到，抽獎、領獎時也用來核對身分；有人簽到或匯入報名名單後就不能再改"
+          }
+        >
+          <select
+            id="identityMode"
+            name="identityMode"
+            className="input disabled:opacity-60"
+            value={identity}
+            onChange={(e) => setIdentity(e.target.value as IdentityMode)}
+            disabled={checkinLocked}
+          >
+            {(Object.keys(IDENTITY_LABEL) as IdentityMode[]).map((m) => (
+              <option key={m} value={m}>
+                {IDENTITY_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <fieldset className="sm:col-span-2" disabled={checkinLocked}>
+          <legend className="mb-2 text-[15px] font-extrabold">選填資料（參加者可不填）</legend>
+          <div className="flex flex-wrap gap-3">
+            {(
+              [
+                ["opt_org", "服務單位"],
+                ["opt_title", "職稱"],
+                ...(identity === "name_email" ? [] : [["opt_email", "Email"]]),
+              ] as [keyof typeof extras, string][]
+            ).map(([name, label]) => (
+              <label
+                key={name}
+                className={cx(
+                  "flex items-center gap-2 rounded-2xl border-[2.5px] border-ink bg-white px-4 py-2 font-bold",
+                  checkinLocked ? "opacity-60" : "cursor-pointer",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  name={name}
+                  checked={extras[name]}
+                  onChange={(e) => setExtras((s) => ({ ...s, [name]: e.target.checked }))}
+                  className="h-5 w-5 accent-mint"
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="mt-2 text-sm font-semibold text-ink-soft">會出現在簽到表單與出席名單、得獎報表中。屬個資，請只收需要的欄位。</p>
+        </fieldset>
         <Field
           label="進入密碼（選填）"
           htmlFor="accessPassword"
           hint={defaults.hasPassword ? "目前已設定密碼；留空表示不變更" : "留空代表公開活動"}
         >
-          <input id="accessPassword" name="accessPassword" type="text" autoComplete="off" className="input" />
+          <input ref={passwordRef} id="accessPassword" name="accessPassword" type="text" autoComplete="off" className="input" />
         </Field>
         {defaults.hasPassword && (
           <label className="flex items-center gap-2 self-end pb-3 font-bold">

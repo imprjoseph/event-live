@@ -5,9 +5,11 @@ import { Badge, MODE_EMOJI, MODE_LABEL } from "@/components/ui";
 import EventForm from "@/components/admin/event-form";
 import { getEventRole, requireAdminPage, roleAtLeast } from "@/lib/auth";
 import { qrSvg } from "@/lib/qr";
+import { checkinOptionsOf } from "@/lib/checkin-fields";
 import { retentionStatus } from "@/lib/retention";
 import { baseUrl } from "@/lib/url";
 import { boothSummary, effectiveGoal, listBooths } from "@/server/booths";
+import { checkinFieldsUsage, fieldsLockedReason } from "@/server/checkin-fields";
 import { listPrizes } from "@/server/draw";
 import { listPolls, pollStatus } from "@/server/polls";
 import { listQuestions, quizStatus } from "@/server/quiz";
@@ -54,6 +56,7 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
   const screenUrl = `${base}/screen/${event.code}?t=${event.screenToken}`;
   const qr = await qrSvg(joinUrl);
   const canEdit = roleAtLeast(role, "admin");
+  const checkinLocked = canEdit ? fieldsLockedReason(await checkinFieldsUsage(event.id)) : null;
   const retention = retentionStatus(event, new Date());
   const retentionDesc = {
     done: "個資已清除，只保留統計",
@@ -254,6 +257,8 @@ export default async function EventDetailPage({ params }: PageProps<"/admin/even
                 modules: event.modules,
                 hasPassword: !!event.accessPasswordHash,
                 status: event.status,
+                checkin: checkinOptionsOf(event.checkinFields),
+                checkinLocked,
               }}
             />
           </div>

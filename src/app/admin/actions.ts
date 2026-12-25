@@ -6,7 +6,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
-import { adminUsers, eventMembers, eventState, events, type CheckinField, type Scene } from "@/db/schema";
+import { adminUsers, eventMembers, eventState, events, type Scene } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import {
   createAdminSession,
@@ -16,11 +16,12 @@ import {
   requireEventRole,
   verifyPassword,
 } from "@/lib/auth";
-import { DEFAULT_CHECKIN_FIELDS } from "@/lib/checkin-validate";
+import { IDENTITY_MODES, buildCheckinFields, type IdentityMode } from "@/lib/checkin-fields";
 import { randomCode, randomToken } from "@/lib/crypto";
 import { ApiError, clientIp } from "@/lib/http";
 import { rateLimit } from "@/lib/ratelimit";
 import { publish } from "@/lib/realtime";
+import { updateEventSettings } from "@/server/checkin-fields";
 import { invalidateEventCache } from "@/server/events";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -96,7 +97,8 @@ const eventSchema = z.object({
   opt_org: z.literal("on").optional(),
   opt_title: z.literal("on").optional(),
   opt_email: z.literal("on").optional(),
-  identityMode: z.enum(["name_employee", "name_phone", "name_email", "nickname"]).default("name_employee"),
+  /** 修改活動時，欄位已鎖定的表單不會送出這一項 */
+  identityMode: z.enum(IDENTITY_MODES).optional(),
   status: z.enum(["draft", "live", "ended"]).optional(),
 });
 
@@ -107,34 +109,8 @@ function modulesOf(input: z.infer<typeof eventSchema>) {
   };
 }
 
-/** 簽到欄位：識別欄位（必填，用於防重複）＋勾選的選填欄位（單位、職稱、Email） */
-function fieldsFor(input: z.infer<typeof eventSchema>): CheckinField[] {
-  const base = identityFields(input.identityMode);
-  const extra: CheckinField[] = [];
-  if (input.opt_org === "on") extra.push({ key: "org", label: "服務單位", type: "text", required: false, identity: false, placeholder: "例如：好日子科技" });
-  if (input.opt_title === "on") extra.push({ key: "title", label: "職稱", type: "text", required: false, identity: false, placeholder: "例如：專案經理" });
-  if (input.opt_email === "on" && !base.some((f) => f.key === "email"))
-    extra.push({ key: "email", label: "Email", type: "email", required: false, identity: false, placeholder: "you@example.com" });
-  return [...base, ...extra];
-}
-
-function identityFields(mode: z.infer<typeof eventSchema>["identityMode"]): CheckinField[] {
-  switch (mode) {
-    case "name_phone":
-      return [
-        { key: "name", label: "姓名", type: "text" as const, required: true, identity: true, placeholder: "王小明" },
-        { key: "phone", label: "手機號碼", type: "tel" as const, required: true, identity: true, placeholder: "0912345678" },
-      ];
-    case "name_email":
-      return [
-        { key: "name", label: "姓名", type: "text" as const, required: true, identity: false, placeholder: "王小明" },
-        { key: "email", label: "Email", type: "email" as const, required: true, identity: true, placeholder: "you@example.com" },
-      ];
-    case "nickname":
-      return [{ key: "nickname", label: "暱稱", type: "text" as const, required: true, identity: true, placeholder: "小明" }];
-    default:
-      return DEFAULT_CHECKIN_FIELDS;
-  }
+function fieldsFor(input: z.infer<typeof eventSchema>, mode: IdentityMode) {
+  return buildCheckinFields({ mode, org: input.opt_org === "on", title: input.opt_title === "on", email: input.opt_email === "on" });
 }
 
 /** datetime-local 沒有時區，一律視為活動當地時間（預設 +08:00） */
@@ -168,7 +144,7 @@ export async function createEventAction(_: FormState, form: FormData): Promise<F
           themeColor: input.themeColor,
           logoUrl: input.logoUrl || null,
           accessPasswordHash: input.accessPassword ? await hashPassword(input.accessPassword) : null,
-          checkinFields: fieldsFor(input),
+          checkinFields: fieldsFor(input, input.identityMode ?? "name_employee"),
           stampGoal: input.stampGoal,
           ...modulesOf(input),
           onsiteCode: newOnsiteCode(),
@@ -192,7 +168,6 @@ export async function updateEventAction(eventId: string, _: FormState, form: For
   try {
     const { admin } = await requireEventRole(eventId, "admin");
     const input = eventSchema.parse(Object.fromEntries(form));
-    const db = await getDb();
     const patch: Partial<typeof events.$inferInsert> = {
       name: input.name,
       tagline: input.tagline,
@@ -209,9 +184,9 @@ export async function updateEventAction(eventId: string, _: FormState, form: For
     if (input.status) patch.status = input.status;
     if (input.clearPassword === "on") patch.accessPasswordHash = null;
     else if (input.accessPassword) patch.accessPasswordHash = await hashPassword(input.accessPassword);
-    const row = (await db.update(events).set(patch).where(eq(events.id, eventId)).returning({ code: events.code }))[0];
-    invalidateEventCache(row?.code);
-    await audit(eventId, { type: "admin", id: admin.id, name: admin.name }, "event.update", { fields: Object.keys(patch) }, await clientIp());
+    const { code, changed } = await updateEventSettings(eventId, patch, input.identityMode && fieldsFor(input, input.identityMode));
+    invalidateEventCache(code);
+    await audit(eventId, { type: "admin", id: admin.id, name: admin.name }, "event.update", { fields: changed }, await clientIp());
     await publish(eventId, "event.updated", {}, { bumpVersion: true });
     revalidatePath(`/admin/events/${eventId}`);
     return { ok: "已儲存" };

@@ -147,8 +147,8 @@ export const eventMembers = pgTable(
 );
 
 /**
- * 一次性連結：invite = 邀請新帳號加入某活動；reset = 系統管理員發給既有帳號的重設密碼連結。
- * 只存 sha256(token)，原始連結只在建立當下顯示一次。72 小時後失效，使用一次即作廢。
+ * 一次性連結：invite = 邀請新帳號加入某活動；reset = 既有帳號的重設密碼連結（系統管理員產生，或本人以「忘記密碼」寄到信箱）。
+ * 只存 sha256(token)，原始連結只在建立當下出現一次。72 小時後失效（忘記密碼信為 60 分鐘），使用一次即作廢。
  */
 export const adminInvites = pgTable(
   "admin_invites",
