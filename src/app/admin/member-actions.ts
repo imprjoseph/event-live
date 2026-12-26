@@ -2,17 +2,21 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
 import { adminUsers } from "@/db/schema";
 import { audit } from "@/lib/audit";
 import { createAdminSession, currentSessionId, requireAdmin, requireEventRole, verifyPassword } from "@/lib/auth";
+import { sha256 } from "@/lib/crypto";
 import { ApiError, clientIp } from "@/lib/http";
+import { mailReady } from "@/lib/mailer";
 import { rateLimit } from "@/lib/ratelimit";
 import { ROLES } from "@/lib/roles";
-import { baseUrl } from "@/lib/url";
+import { baseUrl, mailBaseUrl } from "@/lib/url";
 import { acceptLink, addMember, changeRole, createResetLink, removeMember, revokeInvite, setAccountDisabled, setOwnPassword } from "@/server/members";
+import { requestPasswordReset } from "@/server/password-reset";
 import type { FormState } from "./actions";
 
 /** 表單結果；產生連結時一併回傳（只在這次回應中出現，資料庫只存雜湊） */
@@ -124,6 +128,33 @@ export async function acceptLinkAction(token: string, _: FormState, form: FormDa
     return fail(e);
   }
   redirect(to);
+}
+
+/* ------------------------------ 忘記密碼（不需登入） ------------------------------ */
+
+/**
+ * 不論帳號是否存在都回覆相同訊息，且在回應之後才查帳號與寄信，
+ * 避免從內容或回應時間試探哪些 Email 有後台帳號。
+ */
+export async function forgotPasswordAction(_: FormState, form: FormData): Promise<FormState> {
+  try {
+    const ip = await clientIp();
+    await rateLimit(`forgot:${ip}`, 5, 900);
+    const email = z.string().trim().toLowerCase().email("Email 格式不正確").max(200).parse(form.get("email"));
+    await rateLimit(`forgot:mail:${sha256(email)}`, 3, 3600);
+    const base = await mailBaseUrl();
+    if (!base || !(await mailReady())) return { error: "目前無法寄信，請稍後再試或聯絡系統管理員" };
+    after(async () => {
+      try {
+        await requestPasswordReset(email, base, ip);
+      } catch (e) {
+        console.error("[password-reset]", e);
+      }
+    });
+    return { ok: email };
+  } catch (e) {
+    return fail(e);
+  }
 }
 
 /* ------------------------------ 帳號（系統管理員） ------------------------------ */

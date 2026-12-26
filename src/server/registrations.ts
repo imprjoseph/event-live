@@ -9,6 +9,7 @@ import { identityHash } from "@/lib/identity";
 import { forgetParticipant } from "@/lib/participant";
 import { publish } from "@/lib/realtime";
 import type { ImportRow } from "@/lib/registration-import";
+import { assertFieldsCurrent, lockEvent } from "./checkin-fields";
 import { checkinCount, type EventRow } from "./events";
 import { insertParticipant } from "./participants";
 
@@ -62,14 +63,19 @@ export async function upsertRegistrations(event: EventRow, rows: ImportRow[], so
       })
       .reverse();
     if (!chunk.length) continue;
-    const res = await db
-      .insert(registrations)
-      .values(chunk)
-      .onConflictDoUpdate({
-        target: [registrations.eventId, registrations.identityHash],
-        set: { fields: sql`excluded.fields`, source: sql`excluded.source`, updatedAt: new Date() },
-      })
-      .returning({ inserted: sql<boolean>`(xmax = 0)` });
+    const res = await db.transaction(async (tx) => {
+      await lockEvent(tx, event.id);
+      const [ev] = await tx.select({ fields: events.checkinFields }).from(events).where(eq(events.id, event.id)).limit(1);
+      assertFieldsCurrent(ev?.fields, event.checkinFields);
+      return tx
+        .insert(registrations)
+        .values(chunk)
+        .onConflictDoUpdate({
+          target: [registrations.eventId, registrations.identityHash],
+          set: { fields: sql`excluded.fields`, source: sql`excluded.source`, updatedAt: new Date() },
+        })
+        .returning({ inserted: sql<boolean>`(xmax = 0)` });
+    });
     for (const r of res) {
       if (r.inserted) inserted++;
       else updated++;

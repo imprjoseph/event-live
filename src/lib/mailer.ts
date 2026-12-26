@@ -129,6 +129,12 @@ export async function sendMail(m: MailInput): Promise<{ via: string }> {
   throw new MailError(`所有寄信帳號目前都無法寄送：${reasons.join("；")}`, "unavailable");
 }
 
+/** 是否至少有一個帳號目前可以寄信 */
+export async function mailReady() {
+  const accts = mailAccounts();
+  return (await downAccounts(accts)).size < accts.length;
+}
+
 /** 後台顯示：各帳號狀態 */
 export async function mailStatus() {
   const accts = mailAccounts();

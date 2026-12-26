@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { SYSTEM_LOG_DAYS } from "@/lib/retention";
 import { invalidateEventCache } from "./events";
 import { SELF_CHECKIN } from "./onsite";
+import { lockEvent } from "./checkin-fields";
 
 /** 清除後取代工作人員姓名的文字 */
 export const STAFF_PLACEHOLDER = "工作人員";
@@ -26,7 +27,7 @@ export type AnonymizeResult = { participants: number; registrations: number; ros
 export async function anonymizeEvent(eventId: string, actor: Actor, opts: { auto: boolean; ip?: string }): Promise<AnonymizeResult | null> {
   const db = await getDb();
   const res = await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`seq:${eventId}`}))`);
+    await lockEvent(tx, eventId);
     const [ev] = await tx
       .update(events)
       .set({ anonymizedAt: new Date(), regToken: null, reminderSchedule: "off", reminderNote: "", updatedAt: new Date() })

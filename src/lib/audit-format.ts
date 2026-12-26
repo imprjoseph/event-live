@@ -72,6 +72,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   "account.disable": "停用帳號",
   "account.enable": "啟用帳號",
   "account.reset_link": "產生重設密碼連結",
+  "account.reset_mail": "寄出忘記密碼信",
+  "account.reset_mail_failed": "忘記密碼信寄送失敗",
   "account.password_reset": "以連結重設密碼",
   "account.password_change": "變更密碼",
 };
@@ -202,6 +204,8 @@ export function describeAudit(action: string, detail: Record<string, unknown>, n
     case "account.disable":
     case "account.enable":
     case "account.reset_link":
+    case "account.reset_mail":
+    case "account.reset_mail_failed":
       return typeof d.name === "string" ? d.name : "";
     case "quiz.import":
       return `${num(d.count) ?? 0} 題`;
