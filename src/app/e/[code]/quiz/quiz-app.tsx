@@ -1,7 +1,9 @@
 "use client";
 
+import { useIsPro } from "@/components/tone";
+import { E } from "@/components/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, cx } from "@/components/ui";
+import { Alert, Avatar, cx } from "@/components/ui";
 import { avatarBg } from "@/lib/avatars";
 import { api } from "@/lib/client-fetch";
 import { POLL_MS, jitter } from "@/lib/poll-interval";
@@ -99,9 +101,7 @@ export default function QuizApp({
   return (
     <div className="space-y-5">
       <section className="sticker flex items-center gap-4 bg-grape-soft p-4 animate-rise">
-        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full border-[2.5px] border-ink text-3xl" style={{ background: avatarBg(me.avatar) }}>
-          {me.avatar}
-        </span>
+        <Avatar name={me.name} emoji={me.avatar} bg={avatarBg(me.avatar)} size={56} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-black">{me.name}</p>
           <p className="text-sm font-bold text-ink-soft">
@@ -114,13 +114,13 @@ export default function QuizApp({
         </p>
       </section>
 
-      {offline && <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold">📡 連線不穩，正在重新連線…</p>}
+      {offline && <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold"><E i="wifi">📡</E> 連線不穩，正在重新連線…</p>}
 
       {!cur ? (
         <div className="sticker p-8 text-center">
-          <p className="animate-wiggle text-6xl">🧠</p>
+          <p className="animate-wiggle text-6xl text-ink-soft"><E i="quiz">🧠</E></p>
           <p className="mt-3 text-xl font-black">等待主持人出題</p>
-          <p className="mt-1 text-sm font-semibold text-ink-soft">題目出來時這裡會自動出現，請保持頁面開啟，手指準備好！</p>
+          <p className="mt-1 text-sm font-semibold text-ink-soft">題目出來時這裡會自動出現，請保持頁面開啟<E>，手指準備好</E>！</p>
         </div>
       ) : (
         <QuestionCard key={cur.id} code={code} q={cur} skew={skew} onAnswered={(mine) => setData((d) => (d.current ? { ...d, current: { ...d.current, mine } } : d))} />
@@ -140,6 +140,7 @@ function QuestionCard({
   skew: React.RefObject<number>;
   onAnswered: (mine: Current["mine"]) => void;
 }) {
+  const pro = useIsPro();
   const left = useCountdown(q.closesAt, skew);
   const readyLeft = useCountdown(q.opensAt, skew);
   // 預備倒數歸零即開放作答；作答倒數歸零即鎖定（伺服器另有寬限，晚到的封包仍會被接受）
@@ -226,13 +227,24 @@ function QuestionCard({
               onClick={() => tap(o.id)}
               className={cx(
                 "focus-ring relative flex min-h-24 flex-col items-start justify-between gap-2 rounded-3xl border-[2.5px] border-ink p-3 text-left text-lg font-black transition-transform active:scale-[0.97] disabled:cursor-default",
-                revealed ? (isRight ? "bg-mint text-white" : "bg-white text-ink/40") : canAnswer || on ? `${COLORS[i % COLORS.length]} ${i % COLORS.length === 2 ? "text-ink" : "text-white"}` : "bg-white text-ink/40",
-                on && "ring-4 ring-ink ring-offset-2",
+                revealed
+                  ? isRight
+                    ? "bg-mint text-white"
+                    : "bg-white text-ink/40"
+                  : pro
+                    ? on
+                      ? "bg-pink text-white"
+                      : canAnswer
+                        ? "bg-white text-ink"
+                        : "bg-white text-ink/40"
+                    : canAnswer || on
+                      ? `${COLORS[i % COLORS.length]} ${i % COLORS.length === 2 ? "text-ink" : "text-white"}` : "bg-white text-ink/40",
+                on && !pro && "ring-4 ring-ink ring-offset-2",
                 canAnswer && "shadow-[0_5px_0_#2b2140]",
               )}
             >
               <span className="text-xl" aria-hidden>
-                {revealed && isRight ? "✓" : SHAPES[i % SHAPES.length]}
+                {revealed && isRight ? "✓" : pro ? String.fromCharCode(65 + i) : SHAPES[i % SHAPES.length]}
               </span>
               <span className="leading-snug">{o.label}</span>
               {on && !canAnswer && <span className="absolute right-3 top-2 text-xs font-black">你的答案</span>}
@@ -255,32 +267,33 @@ function QuestionCard({
 }
 
 function Result({ q, status }: { q: Current; status: Current["status"] }) {
+  const pro = useIsPro();
   if (status === "open" && q.mine)
     return (
       <p className="rounded-2xl bg-sky-soft px-4 py-3 text-center font-black animate-pop">
-        ✅ 已作答（{(q.mine.elapsedMs / 1000).toFixed(1)} 秒）・等待公布答案 👀
+        <E i="check">✅</E> 已作答（{(q.mine.elapsedMs / 1000).toFixed(1)} 秒）・等待公布答案<E> 👀</E>
       </p>
     );
   if (status === "closed")
     return (
       <p className="rounded-2xl bg-yellow-soft px-4 py-3 text-center font-black">
-        ⏰ 時間到！{q.mine ? "等待主持人公布答案…" : "這題沒有作答到，下一題加油！"}
+        <E i="clock">⏰</E> 時間到！{q.mine ? "等待主持人公布答案…" : "這題沒有作答到，下一題加油！"}
       </p>
     );
   if (status !== "revealed") return null;
-  if (!q.mine) return <p className="rounded-2xl bg-cream px-4 py-3 text-center font-black">這題沒有作答，下一題加油 💪</p>;
+  if (!q.mine) return <p className="rounded-2xl bg-cream px-4 py-3 text-center font-black">這題沒有作答，下一題加油<E> 💪</E></p>;
   return q.mine.isCorrect ? (
     <div className="rounded-3xl border-[2.5px] border-ink bg-mint px-4 py-4 text-center text-white animate-pop">
-      <p className="text-4xl">🎉</p>
+      <p className="emo text-4xl">🎉</p>
       <p className="mt-1 text-2xl font-black">答對了！</p>
       <p className="font-display text-3xl font-bold">+{q.mine.score}</p>
       <p className="text-sm font-bold text-white/85">{(q.mine.elapsedMs / 1000).toFixed(1)} 秒作答</p>
     </div>
   ) : (
     <div className="rounded-3xl border-[2.5px] border-ink bg-pink-soft px-4 py-4 text-center animate-pop">
-      <p className="text-4xl">😵</p>
-      <p className="mt-1 text-2xl font-black">差一點！</p>
-      <p className="text-sm font-bold text-ink-soft">正確答案已標成綠色，下一題扳回一城</p>
+      <p className="emo text-4xl">😵</p>
+      <p className="mt-1 text-2xl font-black">{pro ? "答錯了" : "差一點！"}</p>
+      <p className="text-sm font-bold text-ink-soft">正確答案已標成綠色，{pro ? "請參考" : "下一題扳回一城"}</p>
     </div>
   );
 }

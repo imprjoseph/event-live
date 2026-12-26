@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsPro } from "@/components/tone";
+import { E, type IconName } from "@/components/icons";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { Scene } from "@/db/schema";
@@ -15,6 +17,17 @@ const LABEL: Record<Scene["type"], { emoji: string; text: string; tone: string }
   leaderboard: { emoji: "🏆", text: "排行榜揭曉中", tone: "bg-yellow-soft" },
   stamps: { emoji: "🎪", text: "大螢幕正在公布攤位人氣榜！", tone: "bg-mint-soft" },
   draw: { emoji: "🎁", text: "抽獎進行中，抬頭看大螢幕，祝你好運！", tone: "bg-yellow-soft" },
+};
+
+/** 研討會用語 */
+const PRO_LABEL: Record<Scene["type"], { icon: IconName; text: string }> = {
+  idle: { icon: "clock", text: "活動即將開始，請稍候" },
+  checkin: { icon: "check", text: "簽到進行中" },
+  poll: { icon: "vote", text: "投票已開放" },
+  quiz: { icon: "quiz", text: "問答進行中" },
+  leaderboard: { icon: "trophy", text: "問答排名已公布" },
+  stamps: { icon: "stamp", text: "大螢幕正在公布展攤人氣" },
+  draw: { icon: "gift", text: "抽獎進行中，請看大螢幕" },
 };
 
 /**
@@ -97,7 +110,9 @@ export default function LiveBanner({
     };
   }, [code]);
 
+  const pro = useIsPro();
   const l = LABEL[scene.type];
+  const pl = PRO_LABEL[scene.type];
   return (
     <div aria-live="polite" className="space-y-2">
       {wins > 0 && (
@@ -106,7 +121,7 @@ export default function LiveBanner({
           className={cx("sticker focus-ring flex items-center gap-3 bg-yellow p-4", newWin && "animate-pop")}
         >
           <span className="text-4xl" aria-hidden>
-            🎉
+            <E i="gift">🎉</E>
           </span>
           <span className="flex-1">
             <span className="block text-lg font-black">{newWin ? "恭喜！你中獎了！" : `你已中獎 ${wins} 項`}</span>
@@ -115,7 +130,7 @@ export default function LiveBanner({
         </Link>
       )}
       {offline && (
-        <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold">📡 連線不穩，正在重新連線…</p>
+        <p className="rounded-2xl border-2 border-ink bg-white px-4 py-2 text-sm font-bold"><E i="wifi">📡</E> 連線不穩，正在重新連線…</p>
       )}
       <BannerShell
         href={
@@ -123,16 +138,16 @@ export default function LiveBanner({
         }
         className={cx("sticker flex items-center gap-3 p-4", l.tone, flash && "animate-pop")}
       >
-        <span className="relative flex h-3 w-3 shrink-0">
+        <span className="deco relative flex h-3 w-3 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-pink opacity-75" />
           <span className="relative inline-flex h-3 w-3 rounded-full bg-pink" />
         </span>
         <span className="text-2xl" aria-hidden>
-          {l.emoji}
+          <E i={pl.icon}>{l.emoji}</E>
         </span>
         <p className="font-bold leading-snug">
-          <span className="mr-1 text-xs font-black tracking-wider text-pink">LIVE</span>
-          {l.text}
+          {!pro && <span className="mr-1 text-xs font-black tracking-wider text-pink">LIVE</span>}
+          {pro ? pl.text : l.text}
         </p>
         {(scene.type === "poll" || scene.type === "quiz" || scene.type === "leaderboard") && (
           <span className="ml-auto shrink-0 rounded-full border-2 border-ink bg-pink px-3 py-1 text-sm font-black text-white">

@@ -1,3 +1,4 @@
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -42,13 +43,13 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
             <Brand />
           </Link>
           <Link href={`/e/${event.code}/home`} className="btn bg-white !min-h-10 !px-4 !text-sm">
-            🏠 首頁
+            <E i="home">🏠</E> 首頁
           </Link>
         </header>
 
         {event.modules.draw && (
           <section className={cx("sticker relative overflow-hidden p-5 animate-rise", wins.length ? "bg-yellow" : "bg-white")}>
-            <h1 className="text-[26px] font-black">{wins.length ? "🎉 恭喜你中獎了！" : "🎁 我的抽獎"}</h1>
+            <h1 className="text-[26px] font-black">{wins.length ? <><E>🎉 </E>恭喜你中獎了！</> : <><E>🎁 </E>我的抽獎</>}</h1>
             {results.length === 0 ? (
               <p className="mt-2 font-semibold text-ink-soft">目前還沒有中獎紀錄。抽獎時請留意大螢幕，中獎會立刻通知你！</p>
             ) : (
@@ -79,7 +80,7 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
         {qr && (
           <section className="sticker flex flex-col items-center p-5 text-center animate-rise">
             <div className="flex items-center gap-3 self-stretch">
-              <Avatar emoji={me.avatar} bg={avatarBg(me.avatar)} size={48} />
+              <Avatar name={me.displayName} emoji={me.avatar} bg={avatarBg(me.avatar)} size={48} />
               <div className="min-w-0 text-left">
                 <p className="text-sm font-bold text-ink-soft">我的通行 QR</p>
                 <p className="truncate text-xl font-black">{me.displayName}</p>
@@ -100,7 +101,7 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
             <h2 className="text-lg font-black">抽獎資格</h2>
             {needVerify && (
               <p className="flex items-center justify-between gap-3 font-bold">
-                <span>📋 {POOL_LABEL.verified}獎項</span>
+                <span><E>📋 </E>{POOL_LABEL.verified}獎項</span>
                 {me.verifiedAt ? (
                   <Badge tone="mint">✓ 符合</Badge>
                 ) : event.modules.onsite ? (
@@ -115,7 +116,7 @@ export default async function PrizesPage({ params }: PageProps<"/e/[code]/prizes
             {needStamps && (
               <p className="flex items-center justify-between gap-3 font-bold">
                 <span>
-                  🎟️ {POOL_LABEL.stamps}獎項（{mine.size}/{goal} 章）
+                  <E>🎟️ </E>{POOL_LABEL.stamps}獎項（{mine.size}/{goal} 章）
                 </span>
                 {mine.size >= goal ? <Badge tone="mint">✓ 符合</Badge> : <Badge tone="pink">再 {goal - mine.size} 章</Badge>}
               </p>

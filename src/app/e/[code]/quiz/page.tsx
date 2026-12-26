@@ -1,3 +1,4 @@
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -26,7 +27,7 @@ export default async function QuizPage({ params }: PageProps<"/e/[code]/quiz">) 
             <Brand />
           </Link>
           <Link href={`/e/${event.code}/home`} className="btn bg-white !min-h-10 !px-4 !text-sm">
-            🏠 首頁
+            <E i="home">🏠</E> 首頁
           </Link>
         </header>
         <QuizApp code={event.code} initial={initial} initialVersion={state.version} initialScene={state.scene} me={{ name: me.displayName, avatar: me.avatar }} />

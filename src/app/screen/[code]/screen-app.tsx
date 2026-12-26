@@ -1,5 +1,7 @@
 "use client";
 
+import { E, Icon } from "@/components/icons";
+import { useIsPro } from "@/components/tone";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Scene } from "@/db/schema";
 import type { RealtimeMessage, WallParticipant } from "@/lib/realtime-types";
@@ -322,9 +324,9 @@ function Stage({ theme, children }: { theme: string; children: React.ReactNode }
   };
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[#1c1530]" style={{ cursor: showFs ? "default" : "none" }}>
+    <div className="fixed inset-0 overflow-hidden bg-[#1c1530] in-data-stage:bg-[#0b1420]" style={{ cursor: showFs ? "default" : "none" }}>
       <div
-        className="absolute overflow-hidden text-white"
+        className="stage-bg absolute overflow-hidden text-white"
         style={{
           width: W,
           height: H,
@@ -347,7 +349,7 @@ function Stage({ theme, children }: { theme: string; children: React.ReactNode }
           showFs ? "opacity-100" : "pointer-events-none opacity-0",
         )}
       >
-        ⛶ 全螢幕
+        <E i="screen">⛶</E> 全螢幕
       </button>
     </div>
   );
@@ -362,7 +364,7 @@ function StageDeco() {
     { x: 40, y: 260, s: 20, c: "#4d8dff", d: 1.5 },
   ];
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0">
+    <div aria-hidden className="deco pointer-events-none absolute inset-0">
       <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "radial-gradient(#fff 2px, transparent 2px)", backgroundSize: "36px 36px" }} />
       {dots.map((d, i) => (
         <span
@@ -376,6 +378,9 @@ function StageDeco() {
 }
 
 function TopBar({ snap, conn }: { snap: ScreenSnapshot; conn: "live" | "reconnecting" }) {
+  const pro = useIsPro();
+  // 研討會待機畫面本身就是封面，不重複顯示活動名稱
+  if (pro && snap.scene.type === "idle") return null;
   return (
     <header className="absolute inset-x-0 top-0 flex h-[110px] items-center justify-between px-16">
       <div className="flex items-center gap-5">
@@ -388,14 +393,20 @@ function TopBar({ snap, conn }: { snap: ScreenSnapshot; conn: "live" | "reconnec
         <div>
           <p className="text-[34px] font-black leading-tight">{snap.event.name}</p>
           <p className="text-xl font-bold text-white/60">
-            {MODE_EMOJI[snap.event.mode]} {MODE_LABEL[snap.event.mode]}
-            {snap.event.venue && ` · ${snap.event.venue}`}
+            {pro ? (
+              snap.event.venue
+            ) : (
+              <>
+                {MODE_EMOJI[snap.event.mode]} {MODE_LABEL[snap.event.mode]}
+                {snap.event.venue && ` · ${snap.event.venue}`}
+              </>
+            )}
           </p>
         </div>
       </div>
       <div className="flex items-center gap-3 rounded-full bg-white/10 px-5 py-2 text-xl font-bold">
-        <span className={cx("h-3.5 w-3.5 rounded-full", conn === "live" ? "bg-mint" : "animate-pulse bg-yellow")} />
-        {conn === "live" ? "LIVE" : "重新連線中"}
+        <span className={cx("h-3.5 w-3.5 rounded-full", conn === "live" ? "bg-mint in-data-stage:bg-[#5fd0a8]" : "animate-pulse bg-yellow")} />
+        {conn === "live" ? (pro ? "即時連線" : "LIVE") : "重新連線中"}
       </div>
     </header>
   );
@@ -450,13 +461,16 @@ function SceneView(props: {
   }
 }
 
-function JoinPanel({ joinUrl, qr, size = 360, label = "📱 掃碼立即加入" }: { joinUrl: string; qr: string; size?: number; label?: string }) {
+function JoinPanel({ joinUrl, qr, size = 360, label = "掃碼立即加入" }: { joinUrl: string; qr: string; size?: number; label?: string }) {
   return (
     <div className="flex flex-col items-center">
       <div className="rounded-[36px] border-[5px] border-[#1c1530] bg-white p-5 shadow-[0_10px_0_#1c1530]">
         <div style={{ width: size, height: size }} className="[&>svg]:h-full [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
       </div>
-      <p className="mt-6 text-[30px] font-black">{label}</p>
+      <p className="mt-6 text-[30px] font-black">
+        <E>📱 </E>
+        {label}
+      </p>
       <p className="mt-1 font-display text-xl text-white/60">{joinUrl.replace(/^https?:\/\//, "")}</p>
     </div>
   );
@@ -474,12 +488,14 @@ function OnsiteCodeCard({ code, expiresAt, serverTime }: { code: string; expires
   const left = expiresAt ? Math.max(0, Math.ceil((expiresAt - now) / 1000)) : null;
   return (
     <div className="mt-6 w-full rounded-[32px] border-[5px] border-[#1c1530] bg-pink px-6 py-4 text-center shadow-[0_8px_0_#1c1530]">
-      <p className="text-[26px] font-black">📍 現場報到碼</p>
+      <p className="text-[26px] font-black">
+        <E>📍 </E>現場報到碼
+      </p>
       <div className="mt-2 flex justify-center gap-3">
         {code.split("").map((d, i) => (
           <span
             key={`${code}-${i}`}
-            className="grid h-[110px] w-[84px] place-items-center rounded-[22px] border-[4px] border-[#1c1530] bg-white font-display text-[80px] font-bold text-ink animate-pop"
+            className="grid h-[110px] w-[84px] place-items-center rounded-[22px] border-[4px] border-[#1c1530] bg-white font-display text-[80px] font-bold leading-none text-ink animate-pop"
           >
             {d}
           </span>
@@ -495,7 +511,8 @@ function OnsiteCodeCard({ code, expiresAt, serverTime }: { code: string; expires
 }
 
 function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh: Set<string>; joinUrl: string; qr: string }) {
-  const ticker = snap.wall.slice(0, 14);
+  const pro = useIsPro();
+  const ticker = pro ? [] : snap.wall.slice(0, 14);
   return (
     <>
       <section className="absolute left-16 top-[150px] flex w-[520px] flex-col items-center">
@@ -517,7 +534,7 @@ function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh
             </div>
             <OnsiteCodeCard code={snap.onsite.code} expiresAt={snap.onsite.expiresAt} serverTime={snap.onsite.serverTime} />
             <div className="mt-7">
-              <JoinPanel joinUrl={joinUrl} qr={qr} size={230} label="📱 掃碼輸入報到碼" />
+              <JoinPanel joinUrl={joinUrl} qr={qr} size={230} label="掃碼輸入報到碼" />
             </div>
           </>
         ) : (
@@ -535,7 +552,7 @@ function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh
         )}
       </section>
 
-      <section className="absolute left-[640px] right-16 top-[150px] h-[770px] overflow-hidden rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-8">
+      {pro ? <NameWall wall={snap.wall} fresh={fresh} /> : <section className="absolute left-[640px] right-16 top-[150px] h-[770px] overflow-hidden rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-8">
         <h2 className="mb-6 text-[32px] font-black">
           🎉 歡迎大家！<span className="ml-3 text-2xl font-bold text-white/60">頭像牆即時更新中</span>
         </h2>
@@ -564,9 +581,9 @@ function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
-      <footer className="absolute inset-x-0 bottom-0 h-[110px] overflow-hidden border-t-[5px] border-[#1c1530] bg-pink">
+      <footer className="deco absolute inset-x-0 bottom-0 h-[110px] overflow-hidden border-t-[5px] border-[#1c1530] bg-pink">
         {ticker.length > 0 && (
           <div className="flex h-full w-max items-center whitespace-nowrap" style={{ animation: `marquee ${Math.max(20, ticker.length * 4)}s linear infinite` }}>
             {[0, 1].map((k) => (
@@ -585,12 +602,84 @@ function CheckinWall({ snap, fresh, joinUrl, qr }: { snap: ScreenSnapshot; fresh
   );
 }
 
+/** 研討會簽到名單：名牌格，後排也看得清楚；最新簽到排最前面 */
+function NameWall({ wall, fresh }: { wall: WallParticipant[]; fresh: Set<string> }) {
+  const shown = wall.slice(0, 32);
+  return (
+    <section className="absolute left-[660px] right-16 top-[150px] bottom-16 flex flex-col">
+      <h2 className="flex items-baseline gap-5 text-[40px] font-bold">
+        歡迎蒞臨 <span className="text-2xl font-medium text-white/70">最新簽到</span>
+      </h2>
+      {shown.length === 0 ? (
+        <p className="m-auto text-[40px] font-semibold text-white/75">請掃描左側 QR Code 完成簽到</p>
+      ) : (
+        <ul className="mt-7 grid flex-1 auto-rows-[86px] grid-cols-4 content-start gap-3.5">
+          {shown.map((p) => (
+            <li
+              key={p.id}
+              className={cx(
+                "flex items-center justify-center rounded-[10px] px-4 text-[32px] font-semibold transition-colors duration-1000",
+                fresh.has(p.id) ? "animate-pop bg-yellow text-ink" : "bg-white/10",
+              )}
+            >
+              <span className="truncate">{p.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const coverDate = new Intl.DateTimeFormat("zh-TW", { year: "numeric", month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Taipei" });
+
+/** 研討會待機畫面：與手機封面相同的滿版主色，標題、時間、地點與報到 QR */
+function CoverScene({ snap, joinUrl, qr }: { snap: ScreenSnapshot; joinUrl: string; qr: string }) {
+  const { event } = snap;
+  return (
+    <section className="absolute inset-0 grid grid-cols-[1300px_1fr]">
+      <div className="flex flex-col bg-(--accent) px-20 py-20">
+        <div className="h-20">
+          {event.logoUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={event.logoUrl} alt="" className="h-20 w-auto rounded-lg bg-white p-2" />
+          )}
+        </div>
+        <div className="my-auto">
+          <h1 className="text-[104px] font-bold leading-[1.2] [text-wrap:balance]">{event.name}</h1>
+          {event.tagline && <p className="mt-6 text-[40px] font-medium text-white/85">{event.tagline}</p>}
+        </div>
+        <ul className="space-y-4 border-t border-white/30 pt-9 text-[34px] font-medium">
+          {event.startsAt && (
+            <li className="flex items-center gap-5">
+              <Icon name="calendar" size={38} />
+              {coverDate.format(event.startsAt)}
+            </li>
+          )}
+          {event.venue && (
+            <li className="flex items-center gap-5">
+              <Icon name="pin" size={38} />
+              {event.venue}
+            </li>
+          )}
+        </ul>
+      </div>
+      <div className="flex flex-col items-center justify-center">
+        <JoinPanel joinUrl={joinUrl} qr={qr} label={snap.onsite ? "掃碼報到" : "掃碼簽到"} />
+        <p className="mt-12 text-[28px] font-medium text-white/80">已有 {snap.count.toLocaleString("zh-TW")} 人完成簽到</p>
+      </div>
+    </section>
+  );
+}
+
 function IdleScene({ snap, joinUrl, qr }: { snap: ScreenSnapshot; joinUrl: string; qr: string }) {
+  const pro = useIsPro();
+  if (pro) return <CoverScene snap={snap} joinUrl={joinUrl} qr={qr} />;
   return (
     <section className="absolute inset-x-16 bottom-16 top-[150px] flex items-center justify-between gap-16">
       <div className="max-w-[1100px]">
         <p className="inline-block rotate-[-2deg] rounded-full border-[4px] border-[#1c1530] bg-yellow px-6 py-2 text-[30px] font-black text-ink">
-          活動即將開始 ✨
+          活動即將開始<E> ✨</E>
         </p>
         <h1 className="mt-8 text-[96px] font-black leading-[1.1] [text-wrap:balance] [text-shadow:0_8px_0_#1c1530]">{snap.event.name}</h1>
         {snap.event.tagline && <p className="mt-6 text-[40px] font-bold text-white/80">{snap.event.tagline}</p>}
@@ -607,6 +696,7 @@ const BAR = ["#ff5a7a", "#ffc93c", "#1fbf9a", "#4d8dff", "#8b5cf6", "#ff8f5a"];
 const MEDAL = ["🥇", "🥈", "🥉"];
 
 function BoothRanking({ stats, bumped }: { stats: NonNullable<ScreenSnapshot["booths"]>; bumped: string | null }) {
+  const pro = useIsPro();
   const top = stats.booths.slice(0, 8);
   const max = Math.max(1, ...top.map((b) => b.visits));
   return (
@@ -628,29 +718,30 @@ function BoothRanking({ stats, bumped }: { stats: NonNullable<ScreenSnapshot["bo
             <p className="font-display text-[64px] font-bold leading-none">{stats.visitors}</p>
           </div>
         </div>
-        <p className="text-center text-[26px] font-bold text-white/70">📱 到攤位掃 QR Code 集章</p>
+        <p className="text-center text-[26px] font-bold text-white/70"><E>📱 </E>到攤位掃 QR Code 集章</p>
       </section>
 
       <section className="absolute left-[580px] right-16 top-[150px] bottom-16 rounded-[40px] border-[5px] border-white/15 bg-white/[0.06] p-10">
         <h2 className="mb-8 text-[44px] font-black">
-          🎪 攤位人氣榜 <span className="ml-3 text-2xl font-bold text-white/60">即時更新</span>
+          <E>🎪 </E>攤位人氣榜 <span className="ml-3 text-2xl font-bold text-white/60">即時更新</span>
         </h2>
         {top.length === 0 ? (
-          <p className="mt-32 text-center text-4xl font-black text-white/70">攤位準備中 ✨</p>
+          <p className="mt-32 text-center text-4xl font-black text-white/70">攤位準備中<E> ✨</E></p>
         ) : (
           <ol className="space-y-5">
             {top.map((b, i) => (
               <li key={b.id} className="grid grid-cols-[80px_380px_1fr] items-center gap-5" style={{ transition: "transform .5s" }}>
                 <span className="text-center text-[48px] font-black leading-none">
-                  {MEDAL[i] ?? <span className="font-display text-[40px] text-white/70">{i + 1}</span>}
+                  {MEDAL[i] ? <><span className="emo">{MEDAL[i]}</span><span className="ico">{i + 1}</span></> : <span className="font-display text-[40px] text-white/70">{i + 1}</span>}
                 </span>
                 <span className="truncate text-[36px] font-black">
-                  {b.emoji} {b.name}
+                  <E>{b.emoji} </E>
+                  {b.name}
                 </span>
                 <span className="relative h-[62px] rounded-full border-[4px] border-[#1c1530] bg-white/10">
                   <span
                     className={cx("absolute inset-y-0 left-0 rounded-full transition-[width] duration-700", bumped === b.id && "animate-pulse")}
-                    style={{ width: `${Math.max(6, (b.visits / max) * 100)}%`, background: BAR[i % BAR.length] }}
+                    style={{ width: `${Math.max(6, (b.visits / max) * 100)}%`, background: pro ? (i === 0 ? "var(--color-yellow)" : "#7f93a8") : BAR[i % BAR.length] }}
                   />
                   <span className="absolute inset-y-0 right-2 flex items-center gap-3">
                     {bumped === b.id && <span className="animate-pop font-display text-[30px] font-bold text-yellow [text-shadow:0_3px_0_#1c1530]">+1</span>}
@@ -672,7 +763,8 @@ function BoothRanking({ stats, bumped }: { stats: NonNullable<ScreenSnapshot["bo
 function Loading() {
   return (
     <section className="absolute inset-0 grid place-items-center">
-      <p className="animate-wiggle text-[120px]">🎁</p>
+      <p className="animate-wiggle text-[120px]"><E>🎁</E></p>
+      <p className="ico text-4xl font-semibold text-white/70">載入中…</p>
     </section>
   );
 }
@@ -681,7 +773,7 @@ function ComingSoon({ label }: { label: string }) {
   return (
     <section className="absolute inset-0 grid place-items-center">
       <div className="text-center">
-        <p className="text-[120px]">🚧</p>
+        <p className="emo text-[120px]">🚧</p>
         <p className="mt-4 text-5xl font-black">「{label}」畫面開發中</p>
       </div>
     </section>
@@ -689,6 +781,8 @@ function ComingSoon({ label }: { label: string }) {
 }
 
 function JoinToast({ p }: { p: WallParticipant }) {
+  // 專業風格的名單已會標示最新簽到，不再跳出提示
+  if (useIsPro()) return null;
   return (
     <div className="absolute bottom-[150px] left-[700px] flex animate-rise items-center gap-5 rounded-full border-[5px] border-[#1c1530] bg-white py-3 pl-3 pr-10 text-ink shadow-[0_8px_0_#1c1530]">
       <span className="grid h-20 w-20 place-items-center rounded-full border-[4px] border-[#1c1530] text-5xl" style={{ background: avatarBg(p.avatar) }}>

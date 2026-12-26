@@ -1,3 +1,4 @@
+import { EventCover } from "@/components/event-cover";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -40,6 +41,10 @@ export default async function TicketPage({ params }: PageProps<"/e/[code]/t/[tic
   return (
     <main className="bg-dots relative min-h-dvh overflow-hidden">
       <div className="relative mx-auto flex max-w-md flex-col gap-5 px-4 pb-12 pt-6">
+        {event.mode === "forum" ? (
+          <EventCover event={event} label="報到票券" />
+        ) : (
+          <>
         <header className="flex items-center justify-between">
           <Brand />
           <Badge tone="white">🎫 報到票券</Badge>
@@ -53,6 +58,8 @@ export default async function TicketPage({ params }: PageProps<"/e/[code]/t/[tic
             {event.venue && <Badge tone="white">📍 {event.venue}</Badge>}
           </div>
         </section>
+          </>
+        )}
 
         <section className="sticker flex flex-col items-center p-6 text-center animate-rise">
           <p className="text-sm font-bold text-ink-soft">報名者</p>

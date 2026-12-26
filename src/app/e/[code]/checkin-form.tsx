@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsPro } from "@/components/tone";
+import { E } from "@/components/icons";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { CheckinField } from "@/db/schema";
@@ -22,6 +24,7 @@ type Props = {
 
 export default function CheckinForm({ code, fields, needsPassword, next, onsite }: Props) {
   const router = useRouter();
+  const pro = useIsPro();
   const [values, setValues] = useState<Record<string, string>>({});
   const [displayName, setDisplayName] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
@@ -98,7 +101,7 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
   if (restoring) {
     return (
       <div className="sticker grid place-items-center p-10 text-lg font-bold" aria-live="polite">
-        <span className="animate-wiggle text-4xl">🎈</span>
+        <span className="emo animate-wiggle text-4xl">🎈</span>
         <span className="mt-3">讀取中…</span>
       </div>
     );
@@ -109,7 +112,7 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
       {onsite && (
         <div className="rounded-3xl border-[2.5px] border-ink bg-sky-soft p-4">
           <label htmlFor="f-onsite" className="block text-lg font-black">
-            📍 現場報到碼
+            <E i="pin">📍</E> 現場報到碼
           </label>
           <p className="text-sm font-semibold text-ink-soft">請看大螢幕或現場公告的 4 位數字</p>
           <OnsiteCodeInput id="f-onsite" value={onsiteCode} onChange={setOnsiteCode} className="mt-3" />
@@ -117,9 +120,9 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
       )}
 
       <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 place-items-center rounded-full border-[2.5px] border-ink bg-yellow text-lg font-black">1</span>
+        {!pro && <span className="grid h-10 w-10 place-items-center rounded-full border-[2.5px] border-ink bg-yellow text-lg font-black">1</span>}
         <h2 className="text-xl font-black">
-          快速<span className="highlight">簽到</span>
+          {pro ? "填寫簽到資料" : <>快速<span className="highlight">簽到</span></>}
         </h2>
       </div>
 
@@ -153,6 +156,21 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
         </Field>
       )}
 
+      {pro ? (
+        <Field label="大螢幕顯示名稱" htmlFor="f-display" hint="會顯示在會場大螢幕，可改用英文名或稱呼">
+          <input
+            id="f-display"
+            className="input"
+            value={shownName}
+            maxLength={16}
+            onChange={(e) => {
+              setNameTouched(true);
+              setDisplayName(e.target.value);
+            }}
+          />
+        </Field>
+      ) : (
+        <>
       <div className="flex items-center gap-3 pt-1">
         <span className="grid h-10 w-10 place-items-center rounded-full border-[2.5px] border-ink bg-mint text-lg font-black text-white">2</span>
         <h2 className="text-xl font-black">
@@ -200,11 +218,13 @@ export default function CheckinForm({ code, fields, needsPassword, next, onsite 
           ))}
         </div>
       </fieldset>
+        </>
+      )}
 
       {error && <Alert>{error}</Alert>}
 
       <Button type="submit" block size="lg" disabled={busy}>
-        {busy ? "簽到中…" : onsite ? "完成報到 📍" : "完成簽到 🎉"}
+        {busy ? "簽到中…" : onsite ? <>完成報到<E> 📍</E></> : <>完成簽到<E> 🎉</E></>}
       </Button>
     </form>
   );

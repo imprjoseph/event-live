@@ -1,3 +1,4 @@
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -35,14 +36,14 @@ export default async function BoothScanPage({ params }: PageProps<"/e/[code]/b/[
             <Brand />
           </Link>
           <Link href={`/e/${event.code}/stamps`} className="btn bg-white !min-h-10 !px-4 !text-sm">
-            🎟️ 我的集章卡
+            <E i="stamp">🎟️</E> 我的集章卡
           </Link>
         </header>
 
         <section className="sticker relative overflow-hidden p-6 text-center animate-rise">
           <p className="text-sm font-bold text-ink-soft">{event.name}</p>
           <div className="mx-auto mt-4 grid h-24 w-24 place-items-center rounded-full border-[2.5px] border-ink bg-yellow-soft text-5xl animate-pop">
-            {booth.emoji}
+            <E i="pin">{booth.emoji}</E>
           </div>
           <h1 className="mt-4 text-[28px] font-black leading-tight">{booth.name}</h1>
           {booth.description && <p className="mt-1 font-semibold text-ink-soft">{booth.description}</p>}

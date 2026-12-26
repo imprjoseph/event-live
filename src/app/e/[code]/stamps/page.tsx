@@ -1,3 +1,4 @@
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -36,21 +37,21 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
             <Brand />
           </Link>
           <Link href={`/e/${event.code}/home`} className="btn bg-white !min-h-10 !px-4 !text-sm">
-            🏠 首頁
+            <E i="home">🏠</E> 首頁
           </Link>
         </header>
 
         <section className={cx("sticker relative overflow-hidden p-5 animate-rise", done ? "bg-yellow-soft" : "bg-mint-soft")}>
           <p className="text-sm font-bold text-ink-soft">{me.displayName} 的</p>
           <h1 className="text-[28px] font-black">
-            集章<span className="highlight">卡</span> 🎟️
+            集章<span className="highlight">卡</span><E> 🎟️</E>
           </h1>
           <div className="mt-3 flex items-end justify-between gap-3">
             <p className="font-bold">
               <span className="font-display text-5xl">{count}</span>
               <span className="text-xl text-ink-soft"> / {goal}</span>
             </p>
-            {done ? <Badge tone="pink">🏅 已集滿・可抽獎</Badge> : <Badge tone="white">再 {goal - count} 章就集滿</Badge>}
+            {done ? <Badge tone="pink"><E>🏅 </E>已集滿・可抽獎</Badge> : <Badge tone="white">再 {goal - count} 章就集滿</Badge>}
           </div>
           <div className="mt-3 h-5 overflow-hidden rounded-full border-2 border-ink bg-white">
             <div className="h-full rounded-full bg-mint" style={{ width: `${progress}%` }} />
@@ -63,7 +64,7 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
         </section>
 
         {all.length === 0 ? (
-          <div className="sticker p-6 text-center font-bold text-ink-soft">攤位準備中，請稍後再回來看看 ✨</div>
+          <div className="sticker p-6 text-center font-bold text-ink-soft">攤位準備中，請稍後再回來看看<E> ✨</E></div>
         ) : (
           <section aria-label="攤位印章" className="grid grid-cols-3 gap-3">
             {all.map((b, i) => {
@@ -81,11 +82,11 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
                     <StampSeal emoji={b.emoji} size={72} seed={seedOf(b.id)} />
                   ) : (
                     <span className="grid h-[72px] w-[72px] place-items-center rounded-full border-[3px] border-dashed border-ink/25 text-3xl grayscale opacity-40">
-                      {b.emoji}
+                      <E i="pin">{b.emoji}</E>
                     </span>
                   )}
                   <span className={cx("line-clamp-2 text-sm font-bold leading-tight", !got && "text-ink-soft")}>{b.name}</span>
-                  {!got && b.verifyMode === "staff" && <span className="whitespace-nowrap text-[11px] font-bold text-grape">🙋 請人員蓋章</span>}
+                  {!got && b.verifyMode === "staff" && <span className="whitespace-nowrap text-[11px] font-bold text-grape"><E>🙋 </E>請人員蓋章</span>}
                   <span className="sr-only">{got ? "已集章" : "未集章"}</span>
                 </div>
               );
@@ -94,8 +95,8 @@ export default async function StampCardPage({ params }: PageProps<"/e/[code]/sta
         )}
 
         <p className="rounded-2xl bg-white/80 px-4 py-3 text-center text-sm font-bold text-ink-soft">
-          📷 到攤位用手機相機掃描攤位上的 QR Code 就能集章
-          {staffBooth && <><br />🙋 標示「請人員蓋章」的攤位，請出示下方的集章 QR</>}
+          <E>📷 </E>到攤位用手機相機掃描攤位上的 QR Code 就能集章
+          {staffBooth && <><br /><E>🙋 </E>標示「請人員蓋章」的攤位，請出示下方的集章 QR</>}
         </p>
 
         {all.length > 0 && <PassQr svg={qr} defaultOpen={staffBooth} count={count} />}

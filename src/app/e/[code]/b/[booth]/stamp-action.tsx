@@ -1,5 +1,6 @@
 "use client";
 
+import { E } from "@/components/icons";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Alert, Button, Confetti } from "@/components/ui";
@@ -74,15 +75,15 @@ export default function StampAction({ code, booth, initial }: Props) {
         </div>
         {done && (
           <p className="relative mt-4 rounded-2xl bg-yellow-soft px-4 py-3 font-bold">
-            {completedNow ? "🎉 恭喜集滿！你已取得集章抽獎資格" : "🏅 你已集滿，具備集章抽獎資格"}
+            {completedNow ? <><E>🎉 </E>恭喜集滿！你已取得集章抽獎資格</> : <><E>🏅 </E>你已集滿，具備集章抽獎資格</>}
           </p>
         )}
         <div className="relative mt-5 grid grid-cols-2 gap-3">
           <Link href={`/e/${code}/stamps`} className="btn bg-yellow">
-            🎟️ 集章卡
+            <E i="stamp">🎟️</E> 集章卡
           </Link>
           <Link href={`/e/${code}/home`} className="btn bg-white">
-            🏠 回首頁
+            <E i="home">🏠</E> 回首頁
           </Link>
         </div>
       </section>
@@ -120,7 +121,7 @@ export default function StampAction({ code, booth, initial }: Props) {
         <div className="space-y-3">
           <p className="font-bold">此攤位由工作人員幫你蓋章：打開集章 QR 給攤位人員掃描。</p>
           <Link href={`/e/${code}/stamps`} className="btn bg-grape w-full text-white">
-            🙋 打開我的集章 QR
+            <E i="qr">🙋</E> 打開我的集章 QR
           </Link>
         </div>
       ) : (
@@ -129,7 +130,7 @@ export default function StampAction({ code, booth, initial }: Props) {
       {error && <Alert>{error}</Alert>}
       {booth.verifyMode !== "staff" && (
         <Button type="submit" block size="lg" disabled={busy}>
-          {busy ? "蓋章中…" : "蓋章！🎯"}
+          {busy ? "蓋章中…" : <>蓋章<E>！🎯</E></>}
         </Button>
       )}
       <p className="text-sm font-semibold text-ink-soft">

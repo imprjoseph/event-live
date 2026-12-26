@@ -37,7 +37,7 @@ export function OnsiteCodeInput({
             <span
               key={i}
               className={cx(
-                "grid aspect-[4/5] place-items-center rounded-2xl border-[2.5px] border-ink bg-white font-display text-4xl font-bold transition-transform",
+                "code-cell grid aspect-[4/5] place-items-center rounded-2xl border-[2.5px] border-ink bg-white font-display text-4xl font-bold transition-transform",
                 value[i] && "-translate-y-0.5 bg-yellow shadow-[0_3px_0_#2b2140]",
                 active && "group-has-[input:focus]:outline group-has-[input:focus]:outline-3 group-has-[input:focus]:outline-sky",
               )}

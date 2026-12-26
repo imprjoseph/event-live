@@ -1,5 +1,6 @@
 "use client";
 
+import { E } from "@/components/icons";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Avatar, Button } from "@/components/ui";
@@ -47,7 +48,7 @@ export default function OnsiteForm({ code, name, avatar }: { code: string; name:
       noValidate
     >
       <div className="flex items-center gap-3">
-        <Avatar emoji={avatar} bg={avatarBg(avatar)} size={52} />
+        <Avatar name={name} emoji={avatar} bg={avatarBg(avatar)} size={52} />
         <div className="min-w-0">
           <p className="text-sm font-bold text-ink-soft">已簽到</p>
           <p className="truncate text-xl font-black">{name}</p>
@@ -70,7 +71,7 @@ export default function OnsiteForm({ code, name, avatar }: { code: string; name:
       />
       {error && <Alert>{error}</Alert>}
       <Button type="submit" block size="lg" disabled={busy || value.length < 4}>
-        {busy ? "報到中…" : "完成報到 📍"}
+        {busy ? "報到中…" : <>完成報到<E> 📍</E></>}
       </Button>
     </form>
   );

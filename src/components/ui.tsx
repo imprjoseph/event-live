@@ -11,6 +11,7 @@ export function LogoMark({ size = 40, className }: { size?: number; className?: 
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden className={className}>
       <path
         d="M24 4C12.4 4 4 11.6 4 21.5c0 6 3.2 11 8.2 14.1L10.5 44l9.2-5.3c1.4.2 2.8.3 4.3.3 11.6 0 20-7.6 20-17.5S35.6 4 24 4Z"
+        className="logo-bubble"
         fill="#ff5a7a"
         stroke="#2b2140"
         strokeWidth="3"
@@ -18,6 +19,7 @@ export function LogoMark({ size = 40, className }: { size?: number; className?: 
       />
       <path
         d="m24 11.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L24 26.3l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L24 11.5Z"
+        className="logo-star"
         fill="#ffc93c"
         stroke="#2b2140"
         strokeWidth="2.4"
@@ -32,7 +34,7 @@ export function Brand({ className }: { className?: string }) {
     <span className={cx("inline-flex items-center gap-2", className)}>
       <LogoMark size={34} />
       <span className="font-display text-xl font-semibold tracking-tight">
-        Hi<span className="text-pink">Live</span>
+        Hi<span className="brand-live text-pink">Live</span>
       </span>
     </span>
   );
@@ -119,7 +121,7 @@ export function Badge({ tone = "yellow", children, className }: { tone?: Tone; c
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1 rounded-full border-2 border-ink px-3 py-0.5 text-sm font-bold",
+        "badge inline-flex items-center gap-1 rounded-full border-2 border-ink px-3 py-0.5 text-sm font-bold",
         BADGE[tone],
         className,
       )}
@@ -164,12 +166,15 @@ export function Alert({ tone = "pink", children }: { tone?: "pink" | "mint" | "y
 
 export function Avatar({
   emoji,
+  name,
   bg,
   size = 48,
   className,
   ring = true,
 }: {
   emoji: string;
+  /** 有給時，專業風格改顯示姓名首字 */
+  name?: string;
   bg: string;
   size?: number;
   className?: string;
@@ -177,12 +182,22 @@ export function Avatar({
 }) {
   return (
     <span
-      className={cx("inline-grid shrink-0 place-items-center rounded-full", ring && "border-[2.5px] border-ink", className)}
+      className={cx("avatar inline-grid shrink-0 place-items-center rounded-full", ring && "border-[2.5px] border-ink", className)}
       style={{ width: size, height: size, background: bg, fontSize: size * 0.52, lineHeight: 1 }}
       aria-hidden
     >
-      {emoji}
+      {name ? <AvatarFace emoji={emoji} name={name} /> : emoji}
     </span>
+  );
+}
+
+/** 頭像內容：活潑風格顯示動物，專業風格顯示姓名首字 */
+export function AvatarFace({ emoji, name }: { emoji: string; name: string }) {
+  return (
+    <>
+      <span className="emo">{emoji}</span>
+      <span className="ico text-[0.8em]">{[...name.trim()][0]?.toUpperCase()}</span>
+    </>
   );
 }
 
@@ -206,7 +221,7 @@ export function Confetti({ className, dense }: { className?: string; dense?: boo
       : []),
   ];
   return (
-    <div aria-hidden className={cx("pointer-events-none absolute inset-0 overflow-hidden", className)}>
+    <div aria-hidden className={cx("deco pointer-events-none absolute inset-0 overflow-hidden", className)}>
       {items.map((it, i) => (
         <span
           key={i}

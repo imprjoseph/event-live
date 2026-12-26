@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Avatar, Badge, Brand, Confetti } from "@/components/ui";
+import { Icon } from "@/components/icons";
 import { avatarBg } from "@/lib/avatars";
 import { getMe } from "@/lib/participant";
 import { fmtSeq } from "@/lib/seq";
@@ -11,6 +12,7 @@ import { openPollCount } from "@/server/polls";
 import { quizLive } from "@/server/quiz";
 import Link from "next/link";
 import LiveBanner from "./live-banner";
+import { NameBadge, ProMenu, type ProItem } from "./pro-home";
 
 export const metadata: Metadata = { title: "活動首頁" };
 
@@ -49,6 +51,40 @@ export default async function HomePage({ params, searchParams }: PageProps<"/e/[
   const tiles = TILES.filter((t) => enabled[t.key]);
 
   const welcome = sp.welcome === "1" ? "new" : sp.welcome === "back" ? "back" : null;
+
+  if (event.mode === "forum") {
+    const base = `/e/${event.code}`;
+    const items: ProItem[] = [];
+    if (enabled.poll) items.push({ key: "poll", icon: "vote", title: "即時投票", desc: openPolls ? `${openPolls} 題投票進行中` : "開放投票時可在此作答", href: `${base}/poll`, status: openPolls ? "投票中" : undefined, live: !!openPolls });
+    if (enabled.quiz) items.push({ key: "quiz", icon: "quiz", title: "問答", desc: quizOn ? "題目已開放作答" : "查看題目與排名", href: `${base}/quiz`, status: quizOn ? "作答中" : undefined, live: quizOn });
+    if (enabled.stamps) items.push({ key: "stamps", icon: "stamp", title: "展攤集章", desc: "掃描展攤 QR Code 收集印章", href: `${base}/stamps`, status: `${mine.size} / ${stampGoal}` });
+    if (enabled.prizes) items.push({ key: "prizes", icon: "gift", title: "抽獎", desc: wins ? `你已中獎 ${wins} 項` : "查看抽獎結果與資格", href: `${base}/prizes`, status: wins ? "中獎" : undefined, live: wins > 0 });
+    // 未開抽獎時，報到台仍需要通行 QR
+    else if (event.modules.desk) items.push({ key: "pass", icon: "qr", title: "我的通行 QR", desc: "報到時出示給工作人員掃描", href: `${base}/prizes` });
+    return (
+      <main className="bg-dots min-h-dvh">
+        <div className="mx-auto flex max-w-md flex-col gap-5 px-4 pb-12 pt-5">
+          {welcome && (
+            <p role="status" className="flex items-center gap-2 rounded-xl bg-mint-soft px-4 py-3 font-semibold text-mint">
+              <Icon name="check" /> {welcome === "back" ? "歡迎回來" : "簽到完成"}
+            </p>
+          )}
+          <NameBadge event={event} me={me} />
+          {event.modules.onsite && !me.verifiedAt && event.status !== "ended" && (
+            <div>
+              <Link href={`${base}/onsite`} className="btn w-full bg-pink text-white">
+                <Icon name="pin" /> 完成現場報到
+              </Link>
+              <p className="mt-2 text-center text-sm text-ink-soft">到場後輸入大螢幕上的 4 位數報到碼</p>
+            </div>
+          )}
+          <LiveBanner code={event.code} initialScene={state.scene} initialVersion={state.version} initialWins={wins} />
+          <ProMenu items={items} />
+          <p className="text-center text-sm text-ink-soft">請保持此頁面開啟，開放互動時會自動更新</p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="bg-dots relative min-h-dvh overflow-hidden">

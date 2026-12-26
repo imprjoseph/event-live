@@ -1,5 +1,6 @@
 "use client";
 
+import { E } from "@/components/icons";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Alert, Button } from "@/components/ui";
@@ -31,7 +32,7 @@ export default function JoinButton({ code, ticket, next }: { code: string; ticke
           setError(r.error.message);
         }}
       >
-        {busy ? "登入中…" : "📱 用這支手機參加活動互動"}
+        {busy ? "登入中…" : <><E i="phone">📱</E> 用這支手機參加活動互動</>}
       </Button>
       <p className="text-center text-xs font-semibold text-ink-soft">不用再填資料，直接使用報名時的資訊</p>
     </div>

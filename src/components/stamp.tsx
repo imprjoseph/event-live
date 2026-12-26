@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+import { E } from "./icons";
 import { cx } from "./ui";
 
 const INKS = ["#ff5a7a", "#8b5cf6", "#1fbf9a", "#4d8dff", "#ff8f5a"];
@@ -21,21 +23,24 @@ export function StampSeal({
   const ink = INKS[Math.abs(seed) % INKS.length];
   return (
     <span
-      className={cx("relative inline-grid shrink-0 place-items-center rounded-full", animate ? "animate-stamp" : "-rotate-10", className)}
+      className={cx("seal relative inline-grid shrink-0 place-items-center rounded-full", animate ? "animate-stamp" : "-rotate-10", className)}
       style={{
+        "--seal": ink,
         width: size,
         height: size,
-        border: `${Math.max(3, size / 22)}px solid ${ink}`,
-        boxShadow: `inset 0 0 0 ${Math.max(2, size / 34)}px #fff, inset 0 0 0 ${Math.max(4, size / 18)}px ${ink}`,
-        background: `color-mix(in srgb, ${ink} 12%, white)`,
-      }}
+        border: `${Math.max(3, size / 22)}px solid var(--seal)`,
+        boxShadow: `inset 0 0 0 ${Math.max(2, size / 34)}px #fff, inset 0 0 0 ${Math.max(4, size / 18)}px var(--seal)`,
+        background: "color-mix(in srgb, var(--seal) 12%, white)",
+      } as CSSProperties}
       aria-hidden
     >
-      <span style={{ fontSize: size * 0.42, lineHeight: 1 }}>{emoji}</span>
+      <span style={{ fontSize: size * 0.42, lineHeight: 1 }}>
+        <E i="check">{emoji}</E>
+      </span>
       {label && (
         <span
           className="absolute bottom-[14%] max-w-[78%] truncate rounded-full px-1.5 font-black text-white"
-          style={{ background: ink, fontSize: Math.max(9, size * 0.11) }}
+          style={{ background: "var(--seal)", fontSize: Math.max(9, size * 0.11) }}
         >
           {label}
         </span>

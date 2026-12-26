@@ -1,3 +1,5 @@
+import { ToneRoot } from "@/components/tone-root";
+import { E } from "@/components/icons";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { LogoMark } from "@/components/ui";
@@ -21,7 +23,8 @@ export default async function OnsiteBoardPage({ params }: PageProps<"/admin/even
   const qr = await qrSvg(url);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-ink text-white" style={{ background: `radial-gradient(circle at 20% 10%, ${event.themeColor}55, transparent 55%), #2b2140` }}>
+    <ToneRoot mode={event.mode} themeColor={event.themeColor} stage>
+    <div className="stage-bg fixed inset-0 z-50 flex flex-col overflow-hidden bg-ink text-white" style={{ background: `radial-gradient(circle at 20% 10%, ${event.themeColor}55, transparent 55%), #2b2140` }}>
       <header className="flex items-center justify-between px-[4vh] py-[3vh]">
         <div className="flex items-center gap-[1.5vh] text-[3.2vh] font-black">
           <LogoMark size={44} /> {event.name}
@@ -36,14 +39,15 @@ export default async function OnsiteBoardPage({ params }: PageProps<"/admin/even
             className="h-[42vh] w-[42vh] rounded-[4vh] border-[1vh] border-[#1c1530] bg-white p-[2.4vh] shadow-[0_1.4vh_0_#1c1530] [&>svg]:h-full [&>svg]:w-full"
             dangerouslySetInnerHTML={{ __html: qr }}
           />
-          <p className="mt-[3vh] text-[4.4vh] font-black">① 手機掃描 QR</p>
+          <p className="mt-[3vh] text-[4.4vh] font-black"><E>① </E>手機掃描 QR</p>
         </div>
         <div className="flex flex-col items-center">
           <LiveCode eventId={event.id} size="xl" />
-          <p className="mt-[2vh] text-[4.4vh] font-black">② 輸入報到碼</p>
+          <p className="mt-[2vh] text-[4.4vh] font-black"><E>② </E>輸入報到碼</p>
         </div>
       </main>
-      <footer className="bg-pink py-[2.4vh] text-center text-[3.6vh] font-black">📍 歡迎光臨！掃碼輸入報到碼，免排隊完成報到</footer>
+      <footer className="bg-pink py-[2.4vh] text-center text-[3.6vh] font-black"><E>📍 歡迎光臨！</E>掃碼輸入報到碼，免排隊完成報到</footer>
     </div>
+    </ToneRoot>
   );
 }
